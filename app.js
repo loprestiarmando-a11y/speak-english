@@ -255,6 +255,21 @@ function marked(target, said) {
   return target.split(' ').map(t => words(t).every(w => s.has(w)) ? esc(t) : `<span class="miss">${esc(t)}</span>`).join(' ');
 }
 
+// Risposte scritte: maiuscole e punteggiatura non contano; un solo errore di battitura viene perdonato.
+const norm = s => s.toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim();
+function editDistance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, k) => [k]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let x = 1; x <= a.length; x++) for (let j = 1; j <= b.length; j++)
+    d[x][j] = Math.min(d[x - 1][j] + 1, d[x][j - 1] + 1, d[x - 1][j - 1] + (a[x - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+function checkTyped(typed, answers) { // 'ok', 'typo' o 'no'
+  const t = norm(typed), list = answers.map(norm);
+  if (list.includes(t)) return 'ok';
+  return list.some(a => a.length > 3 && editDistance(t, a) === 1) ? 'typo' : 'no';
+}
+
 // ---------- Schermata iniziale ----------
 function home() {
   active = false;
@@ -291,7 +306,9 @@ function home() {
       <span class="t">Medaglie<small>${medalsWon().length} di ${MEDALS.length}</small></span></button>
     ${due ? `<button id="rev" class="accent card"><span class="badge" style="--c:#fff">🔁</span><span class="t">Ripasso<small style="color:#fff">${due} da fare oggi</small></span></button>` : ''}
     <button id="voc" class="card"><span class="badge" style="--c:#22a35a">📚</span>
-      <span class="t">Parole nuove<small>${left ? `${left} da imparare oggi` : 'Fatte per oggi ✓'}</small></span></button>` +
+      <span class="t">Parole nuove<small>${left ? `${left} da imparare oggi` : 'Fatte per oggi ✓'}</small></span></button>
+    <button id="wri" class="card"><span class="badge" style="--c:#22a35a">✍️</span>
+      <span class="t">Scrittura<small>Scrivi tu le parole imparate di recente</small></span></button>` +
     Object.entries(CONTEXTS).map(([c, ctx]) => `<h2>${ctx.icon} ${c}</h2>` + LESSONS.map((l, n) => {
       if (l.context !== c) return '';
       const d = S.done[l.id];
@@ -325,6 +342,7 @@ function home() {
   app.querySelectorAll('[data-r]').forEach(b => { b.onclick = () => reading(READINGS[b.dataset.r]); });
   if (due) on('rev', review);
   on('voc', vocab);
+  on('wri', writing);
   on('goal', goalScreen);
   on('medals', medalsScreen);
   on('test', testIntro);
@@ -454,10 +472,27 @@ function lesson(l) {
   start({ ...l, items: [...l.items, ...recall] });
 }
 
-// Ripasso: le parole come "Completa la frase", le frasi come "Traduci tu".
+// Ripasso: le parole da completare (a tessere o scrivendo), le frasi come "Traduci tu".
 function review() {
-  start({ review: true, title: 'Ripasso', items: shuffle(dueList()).slice(0, 20).map(r =>
-    WORD_BY_EN[r.en] ? wordCloze(WORD_BY_EN[r.en]) : { type: 'translate', en: r.en, it: r.it }) });
+  start({ review: true, title: 'Ripasso', items: shuffle(dueList()).slice(0, 20).map(r => {
+    const w = WORD_BY_EN[r.en];
+    if (!w) return { type: 'translate', en: r.en, it: r.it };
+    const k = Math.floor(Math.random() * 3);
+    return k === 0 ? wordCloze(w) : { type: 'write', mode: k === 1 ? 'gap' : 'word', w };
+  }) });
+}
+
+// Scrittura: 10 esercizi sulle 20 parole viste più di recente, metà con lo spazio vuoto e metà da tradurre.
+function writing() {
+  const seen = WORD_LIST.filter(w => S.words[w.en]).sort((a, b) => S.words[b.en].localeCompare(S.words[a.en]));
+  if (!seen.length) {
+    render(`<div class="trophy">✍️</div><h1 style="text-align:center">Scrittura</h1>
+      <p>Prima impara qualche parola nuova: poi qui le scriverai tu.</p>
+      <button id="voc" class="main">📚 Vai alle parole nuove</button><button id="home">Torna all'inizio</button>`);
+    on('voc', vocab);
+    return on('home', home);
+  }
+  start({ title: 'Scrittura', items: shuffle(seen.slice(0, 20)).slice(0, 10).map((w, k) => ({ type: 'write', mode: k % 2 ? 'word' : 'gap', w })) });
 }
 
 function vocab() {
@@ -488,7 +523,7 @@ function show(animate = true) {
   const pct = 100 * i / L.items.length;
   const top = `<div class="top"><button id="exit" aria-label="Esci">✕</button>
     <div class="bar"><div id="bar" style="width:${barPct}%"></div></div></div>`;
-  ({ repeat, translate, choose, cloze, dialog, word })[it.type](it, top, animate);
+  ({ repeat, translate, choose, cloze, dialog, word, write })[it.type](it, top, animate);
   on('exit', home);
   // La barra avanza con un'animazione.
   requestAnimationFrame(() => requestAnimationFrame(() => { document.getElementById('bar').style.width = pct + '%'; }));
@@ -632,6 +667,41 @@ function dialog(it, top, animate) {
     on('go', nextLine);
   }
   if (line) window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+}
+
+// Scrivi tu: la parola che manca nella frase (gap) o la traduzione inglese di una parola italiana (word).
+function write(it, top) {
+  const w = it.w, gap = it.mode === 'gap', full = plain(w.ex);
+  const answer = gap ? gapWord(w.ex) : w.en;
+  const answers = gap ? [answer] : [w.en, w.en.replace(/^to /, '')];
+  let hints = 0;
+  render(top + `<p class="tag">✍️ ${gap ? 'Scrivi la parola che manca' : 'Come si dice in inglese?'}</p>` +
+    (gap ? `<p class="it-big">${esc(w.ex.replace(/\[.+?\]/, '_____'))}</p><p class="hint">🇮🇹 ${esc(w.exIt)}</p>`
+      : `<p class="it-big" style="text-align:center"><span class="emoji" style="display:block">${esc(w.emoji)}</span>${esc(w.it)}</p>`) +
+    `<input id="ans" class="answer" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+       enterkeyhint="done" placeholder="Scrivi qui…" aria-label="La tua risposta">
+     <div class="row"><button id="hint">💡 Aiuto</button><button id="check" class="main">Controlla</button></div>
+     <div id="after"></div>`);
+  const input = document.getElementById('ans');
+  input.focus();
+  // Aiuto: mostra una lettera in più a ogni tocco.
+  on('hint', () => { hints = Math.min(answer.length, hints + 1); input.placeholder = answer.slice(0, hints) + '…'; });
+  const check = () => {
+    if (!input.value.trim()) return input.focus();
+    const res = checkTyped(input.value, answers), good = res !== 'no';
+    beep(good);
+    input.disabled = true;
+    document.querySelector('#hint').parentElement.remove();
+    input.classList.add(good ? 'ok' : 'ko');
+    document.getElementById('after').innerHTML =
+      `<p class="${good ? 'yes' : 'no'}">${res === 'ok' ? '👍 Giusto!' : res === 'typo' ? `👍 Quasi! Si scrive <b>${esc(answer)}</b>` : `Era <b>${esc(answer)}</b>`}</p>
+       ${phrase({ en: full, it: w.exIt })}${playRow}<button id="go" class="main">Avanti</button>`;
+    wirePlay(gap ? full : `${w.en}. ${full}`);
+    speak(gap ? full : `${w.en}. ${full}`);
+    on('go', () => { record(good, { en: w.en, it: w.it }); advance(); });
+  };
+  on('check', check);
+  input.onkeydown = e => { if (e.key === 'Enter') check(); };
 }
 
 // Scheda della parola: tocchi e si gira.
