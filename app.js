@@ -13,8 +13,20 @@ const day = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); retur
 const plain = s => s.replace(/[[\]]/g, '');
 const gapWord = s => s.match(/\[(.+?)\]/)[1];
 
-// ---------- Livello: cambia velocità della voce e severità del microfono ----------
+// Mostra una schermata nuova con un'animazione di entrata.
+function render(html, animate = true) {
+  app.innerHTML = html;
+  if (!animate) return;
+  app.classList.remove('enter');
+  void app.offsetWidth; // fa ripartire l'animazione
+  app.classList.add('enter');
+  window.scrollTo(0, 0);
+}
+
+// ---------- Impostazioni fisse ----------
 const LEVELS = { A2: { rate: 0.8, pass: 0.6 }, B1: { rate: 0.9, pass: 0.7 }, B2: { rate: 1, pass: 0.8 } };
+const DAILY_GOAL = 50; // punti al giorno
+const CONTEXTS = { Lavoro: { icon: '💼', color: '#3b6ef5' }, Viaggi: { icon: '✈️', color: '#f08a24' }, Imparare: { icon: '🎓', color: '#8b5cf6' } };
 
 // ---------- Progressi salvati sul telefono ----------
 const KEY = 'speak-english';
@@ -28,12 +40,18 @@ function valid(s) {
       typeof r.en === 'string' && typeof r.it === 'string' && typeof r.due === 'string' && typeof r.right === 'number') &&
     isObj(s.words);
 }
+// Campi aggiunti dopo la prima versione: se mancano (o sono rovinati) li crea.
+function upgrade(s) {
+  if (typeof s.sound !== 'boolean') s.sound = true;
+  if (!isObj(s.today) || typeof s.today.day !== 'string' || typeof s.today.pts !== 'number') s.today = { day: day(), pts: 0 };
+  return s;
+}
 function load() {
   const raw = localStorage.getItem(KEY);
-  if (!raw) return fresh();
-  try { const s = JSON.parse(raw); if (valid(s)) return s; } catch {}
+  if (!raw) return upgrade(fresh());
+  try { const s = JSON.parse(raw); if (valid(s)) return upgrade(s); } catch {}
   localStorage.setItem(KEY + '-danneggiato', raw); // non buttiamo via dati illeggibili
-  return fresh();
+  return upgrade(fresh());
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
@@ -41,6 +59,13 @@ function save() {
 }
 let S = load();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+
+// Punti: totali e di oggi (per l'obiettivo giornaliero).
+const todayPts = () => S.today.day === day() ? S.today.pts : 0;
+function addPoints(n) {
+  if (S.today.day !== day()) S.today = { day: day(), pts: 0 };
+  S.points += n; S.today.pts += n; earned += n;
+}
 
 // Serie di giorni: conta se oggi hai fatto una lezione, un ripasso o le parole.
 function studied() {
@@ -81,7 +106,7 @@ function wordCloze(w) {
   return { type: 'cloze', en: w.ex, it: w.exIt, wrong: others, rec: { en: w.en, it: w.it } };
 }
 
-// ---------- Voce e microfono ----------
+// ---------- Voce, microfono e suoni ----------
 let heard = false, utter = null; // heard: la frase è stata ascoltata fino in fondo
 function speak(text, slow) {
   speechSynthesis.cancel();
@@ -110,6 +135,40 @@ function listen(onText, onFail) {
   try { r.start(); } catch { onFail('start'); }
 }
 
+// Suonino: due note in salita se giusto, in discesa se sbagliato.
+let audio;
+function beep(good) {
+  if (!S.sound) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    (good ? [660, 880] : [300, 200]).forEach((f, k) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + k * 0.12;
+      o.type = good ? 'sine' : 'triangle';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.2, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      o.connect(g).connect(audio.destination);
+      o.start(t); o.stop(t + 0.22);
+    });
+  } catch {}
+}
+
+// Coriandoli a fine lezione.
+function confetti() {
+  const colors = ['#22a35a', '#f08a24', '#3b6ef5', '#8b5cf6', '#f5b100', '#e5484d'];
+  for (let k = 0; k < 60; k++) {
+    const c = document.createElement('i');
+    c.className = 'confetti';
+    c.style.left = Math.random() * 100 + 'vw';
+    c.style.background = colors[k % colors.length];
+    c.style.animationDuration = 1.6 + Math.random() * 1.6 + 's';
+    c.style.animationDelay = Math.random() * 0.4 + 's';
+    document.body.appendChild(c);
+    setTimeout(() => c.remove(), 4000);
+  }
+}
+
 // Confronto tra la frase giusta e quella detta.
 const words = s => s.toLowerCase().replace(/[^a-z0-9' ]/g, ' ').split(/\s+/).filter(Boolean);
 function score(target, said) {
@@ -124,29 +183,56 @@ function marked(target, said) {
 
 // ---------- Schermata iniziale ----------
 function home() {
-  const due = dueList().length, left = wordsLeftToday();
-  app.innerHTML = `<h1>Speak English 🇬🇧</h1>
-    <p class="stats">🔥 ${streakNow()} giorni di fila · ⭐ ${S.points} punti</p>
-    ${due ? `<button id="rev" class="main">🔁 Ripasso: ${due} da fare</button>` : ''}
-    <button id="voc">📚 Parole nuove${left ? ` (${left} per oggi)` : ': fatte per oggi ✓'}</button>` +
-    ['Lavoro', 'Viaggi', 'Imparare'].map(c => `<h2>${c}</h2>` + LESSONS.map((l, n) => {
+  const due = dueList().length, left = wordsLeftToday(), pts = todayPts();
+  const h = new Date().getHours();
+  const hello = h < 12 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera';
+  const C = 2 * Math.PI * 38; // circonferenza dell'anello
+  const wordsSeen = Object.keys(S.words).length;
+  render(`<h1>${hello}! 👋</h1>
+    <div class="hero">
+      <div class="ring" role="img" aria-label="Obiettivo di oggi: ${pts} punti su ${DAILY_GOAL}">
+        <svg width="88" height="88"><circle class="bg" cx="44" cy="44" r="38"/>
+          <circle class="fg" id="ring" cx="44" cy="44" r="38" stroke-dasharray="${C}" stroke-dashoffset="${C}"/></svg>
+        <span><b>${Math.min(pts, DAILY_GOAL)}</b>su ${DAILY_GOAL}</span>
+      </div>
+      <p>${pts >= DAILY_GOAL ? '🎯 Obiettivo di oggi raggiunto!' : '🎯 Obiettivo di oggi'}<br>
+        🔥 <b>${streakNow()}</b> giorni di fila<br>⭐ <b>${S.points}</b> punti</p>
+    </div>
+    <div class="chips">
+      <div class="chip"><b>${Object.keys(S.done).length}/${LESSONS.length}</b>lezioni</div>
+      <div class="chip"><b>${wordsSeen}</b>parole viste</div>
+      <div class="chip"><b>${Object.keys(S.review).length}</b>in ripasso</div>
+    </div>
+    ${due ? `<button id="rev" class="accent card"><span class="badge" style="--c:#fff">🔁</span><span class="t">Ripasso<small style="color:#fff">${due} da fare oggi</small></span></button>` : ''}
+    <button id="voc" class="card"><span class="badge" style="--c:#22a35a">📚</span>
+      <span class="t">Parole nuove<small>${left ? `${left} da imparare oggi` : 'Fatte per oggi ✓'}</small></span></button>` +
+    Object.entries(CONTEXTS).map(([c, ctx]) => `<h2>${ctx.icon} ${c}</h2>` + LESSONS.map((l, n) => {
       if (l.context !== c) return '';
       const d = S.done[l.id];
-      return `<button class="card" data-n="${n}">${esc(l.title)}${d ? ` <span class="best">✓ ${d.ok}/${d.total}</span>` : ''}</button>`;
+      return `<button class="card" data-n="${n}"><span class="badge" style="--c:${ctx.color}">${esc(l.icon || ctx.icon)}</span>
+        <span class="t">${esc(l.title)}<small>${d ? 'Completata · rifalla quando vuoi' : 'Da fare'}</small></span>
+        ${d ? `<span class="best">✓ ${d.ok}/${d.total}</span>` : ''}</button>`;
     }).join('')).join('') +
-    `<h2>Impostazioni</h2>
-    <label class="level">Livello
-      <select id="level">${Object.keys(LEVELS).map(k => `<option${k === S.level ? ' selected' : ''}>${k}</option>`).join('')}</select>
-    </label>
-    <p class="hint">Il livello cambia la velocità della voce e quanto è severo il microfono.</p>
-    <button id="export">💾 Esporta backup</button>
-    <button id="import">📂 Importa backup</button>
-    <input type="file" id="file" accept=".json,application/json" hidden>`;
+    `<details class="settings"><summary>⚙️ Impostazioni</summary>
+      <label class="setting">Livello
+        <select id="level">${Object.keys(LEVELS).map(k => `<option${k === S.level ? ' selected' : ''}>${k}</option>`).join('')}</select>
+      </label>
+      <p class="hint">Il livello cambia la velocità della voce e quanto è severo il microfono.</p>
+      <label class="setting">Suoni <input type="checkbox" id="sound"${S.sound ? ' checked' : ''}></label>
+      <button id="export">💾 Esporta backup</button>
+      <button id="import">📂 Importa backup</button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </details>`);
 
-  app.querySelectorAll('.card').forEach(b => { b.onclick = () => lesson(LESSONS[b.dataset.n]); });
+  // L'anello si riempie con un'animazione.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    document.getElementById('ring').style.strokeDashoffset = C * (1 - Math.min(1, pts / DAILY_GOAL));
+  }));
+  app.querySelectorAll('[data-n]').forEach(b => { b.onclick = () => lesson(LESSONS[b.dataset.n]); });
   if (due) on('rev', review);
   on('voc', vocab);
   document.getElementById('level').onchange = e => { S.level = e.target.value; save(); };
+  document.getElementById('sound').onchange = e => { S.sound = e.target.checked; save(); beep(true); };
   on('export', () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' }));
@@ -160,17 +246,17 @@ function home() {
       const s = JSON.parse(await file.files[0].text());
       if (!valid(s)) throw new Error();
       if (!confirm('Sostituire i progressi attuali con quelli del backup?')) return;
-      S = s; save(); home();
+      S = upgrade(s); save(); home();
     } catch { alert('Questo file non è un backup valido.'); }
     file.value = '';
   };
 }
 
-// ---------- Sessione: lezione, ripasso o parole ----------
-let L, i, line, ok, total, mistakes;
+// ---------- Sessione: lezione, ripasso, parole o errori da rifare ----------
+let L, i, line, ok, total, mistakes, earned, barPct;
 
 function start(session) {
-  L = session; i = 0; line = 0; ok = 0; total = 0; mistakes = [];
+  L = session; i = 0; line = 0; ok = 0; total = 0; mistakes = []; earned = 0; barPct = 0;
   show();
 }
 
@@ -189,9 +275,9 @@ function review() {
 function vocab() {
   const items = WORD_LIST.filter(w => !S.words[w.en]).slice(0, wordsLeftToday());
   if (!items.length) {
-    app.innerHTML = `<h1>📚 Parole nuove</h1>
+    render(`<div class="trophy">📚</div><h1 style="text-align:center">Parole nuove</h1>
       <p>${wordsLeftToday() ? 'Hai già visto tutte le parole. Presto ne aggiungeremo altre!' : 'Hai fatto le tue 10 parole di oggi. Torna domani! Quelle che non sapevi le trovi nel ripasso.'}</p>
-      <button id="home" class="main">Torna all'inizio</button>`;
+      <button id="home" class="main">Torna all'inizio</button>`);
     return on('home', home);
   }
   start({ vocab: true, title: 'Parole nuove', items });
@@ -199,7 +285,8 @@ function vocab() {
 
 function record(good, p) {
   total++;
-  if (good) { ok++; S.points += 10; } else mistakes.push(p);
+  if (good) { ok++; addPoints(10); } else if (!mistakes.some(m => m.en === p.en)) mistakes.push(p);
+  if (L.retry) { save(); return; } // rifare gli errori non cambia il ripasso
   if (L.review) reviewAnswer(p, good);
   else if (!good) addReview(p);
   save();
@@ -207,20 +294,28 @@ function record(good, p) {
 
 function advance() { i++; line = 0; show(); }
 
-function show() {
+function show(animate = true) {
   if (i >= L.items.length) return finish();
   const it = L.items[i];
+  const pct = 100 * i / L.items.length;
   const top = `<div class="top"><button id="exit" aria-label="Esci">✕</button>
-    <div class="bar"><div style="width:${100 * i / L.items.length}%"></div></div></div>`;
-  ({ repeat, translate, choose, cloze, dialog, word })[it.type](it, top);
+    <div class="bar"><div id="bar" style="width:${barPct}%"></div></div></div>`;
+  ({ repeat, translate, choose, cloze, dialog, word })[it.type](it, top, animate);
   on('exit', home);
+  // La barra avanza con un'animazione.
+  requestAnimationFrame(() => requestAnimationFrame(() => { document.getElementById('bar').style.width = pct + '%'; }));
+  barPct = pct;
 }
 
 // Parte "parla". hidden = la frase inglese è nascosta (la traduci tu).
 // Con il microfono: controlla le parole. Senza: ascolti la frase e giudichi tu.
 function sayBlock(p, done, hidden) {
   const box = document.getElementById('say');
-  const answer = said => `<p class="tag">Risposta giusta:</p><p class="target">${said === undefined ? esc(p.en) : marked(p.en, said)}</p>` + playRow;
+  const answer = said => `<p class="tag">Risposta giusta</p><p class="target">${said === undefined ? esc(p.en) : marked(p.en, said)}</p>` + playRow;
+  const judge = hint => `<p class="hint">${hint}</p>
+    <button id="good" class="after-listen"${heard ? '' : ' disabled'}>✅ Detta bene</button>
+    <button id="bad" class="after-listen"${heard ? '' : ' disabled'}>🔁 Da rifare (torna nel ripasso)</button>`;
+  const wireJudge = () => { on('good', () => done(true)); on('bad', () => done(false)); };
 
   const selfCheck = (msg = '') => {
     if (hidden) {
@@ -235,21 +330,18 @@ function sayBlock(p, done, hidden) {
     box.innerHTML = msg + judge('Ascolta la frase fino in fondo, ripetila ad alta voce, poi giudica tu:');
     wireJudge();
   };
-  const judge = hint => `<p class="hint">${hint}</p>
-    <button id="good" class="after-listen"${heard ? '' : ' disabled'}>✅ Detta bene</button>
-    <button id="bad" class="after-listen"${heard ? '' : ' disabled'}>🔁 Da rifare (torna nel ripasso)</button>`;
-  const wireJudge = () => { on('good', () => done(true)); on('bad', () => done(false)); };
 
   const mic = (msg = '', good) => {
     const first = good === undefined;
     box.innerHTML = msg + `<button id="mic"${first ? ' class="main"' : ''}>🎤 ${first ? (hidden ? 'Dilla in inglese' : 'Parla') : 'Riprova'}</button>` +
       (first ? (hidden ? '<button id="idk">🤷 Non lo so, mostrami</button>' : '') : '<button id="go" class="main">Avanti</button>');
     on('mic', () => {
-      box.innerHTML = '<p class="hint">🎤 Ti ascolto… parla ora.</p>';
+      box.innerHTML = '<p class="listening"><i></i> Ti ascolto… parla ora.</p>';
       listen(said => {
         const g = score(p.en, said) >= LEVELS[S.level].pass;
+        beep(g);
         if (hidden) speak(p.en);
-        mic(`<p>Hai detto: <i>${esc(said)}</i></p>` + (hidden ? answer(said) : `<p class="target">${marked(p.en, said)}</p>`) +
+        mic(`<p class="hint">Hai detto: <i>${esc(said)}</i></p>` + (hidden ? answer(said) : `<p class="target">${marked(p.en, said)}</p>`) +
           `<p class="${g ? 'yes' : 'no'}">${g ? '👍 Ottimo!' : 'Non proprio: le parole in rosso mancano o sono sbagliate. Riascolta e riprova.'}</p>`, g);
         if (hidden) wirePlay(p.en);
       }, err => {
@@ -268,28 +360,29 @@ function sayBlock(p, done, hidden) {
 }
 
 function repeat(it, top) {
-  app.innerHTML = top + `<p class="tag">Ascolta e ripeti</p>${phrase(it)}${playRow}<div id="say"></div>`;
+  render(top + `<p class="tag">🔊 Ascolta e ripeti</p>${phrase(it)}${playRow}<div id="say"></div>`);
   wirePlay(it.en);
   speak(it.en);
   sayBlock(it, g => { record(g, it); advance(); });
 }
 
 function translate(it, top) {
-  app.innerHTML = top + `<p class="tag">Traduci tu: come si dice in inglese?</p>
-    <p class="it-big">🇮🇹 ${esc(it.it)}</p><div id="say"></div>`;
+  render(top + `<p class="tag">🇮🇹 → 🇬🇧 Traduci tu: come si dice in inglese?</p>
+    <p class="it-big">${esc(it.it)}</p><div id="say"></div>`);
   sayBlock(it, g => { record(g, it); advance(); }, true);
 }
 
 function choose(it, top) {
   const opts = shuffle([it.it, ...it.wrong]);
-  app.innerHTML = top + `<p class="tag">Ascolta e scegli il significato</p>${playRow}
+  render(top + `<p class="tag">👂 Ascolta e scegli il significato</p>${playRow}
     ${opts.map((o, n) => `<button class="opt" data-n="${n}">${esc(o)}</button>`).join('')}
-    <div id="after"></div>`;
+    <div id="after"></div>`);
   wirePlay(it.en);
   speak(it.en);
   app.querySelectorAll('.opt').forEach(b => {
     b.onclick = () => {
       const g = opts[b.dataset.n] === it.it;
+      beep(g);
       app.querySelectorAll('.opt').forEach(x => {
         x.disabled = true;
         if (opts[x.dataset.n] === it.it) x.classList.add('right');
@@ -307,13 +400,14 @@ function choose(it, top) {
 function cloze(it, top) {
   const answer = gapWord(it.en).toLowerCase(), full = plain(it.en);
   const opts = shuffle([answer, ...it.wrong.map(w => w.toLowerCase())]);
-  app.innerHTML = top + `<p class="tag">Completa la frase</p>
+  render(top + `<p class="tag">🧩 Completa la frase</p>
     ${phrase({ en: it.en.replace(/\[.+?\]/, '_____'), it: it.it })}
     <div class="tiles">${opts.map((o, n) => `<button class="opt tile" data-n="${n}">${esc(o)}</button>`).join('')}</div>
-    <div id="after"></div>`;
+    <div id="after"></div>`);
   app.querySelectorAll('.tile').forEach(b => {
     b.onclick = () => {
       const g = opts[b.dataset.n] === answer;
+      beep(g);
       app.querySelectorAll('.tile').forEach(x => {
         x.disabled = true;
         if (opts[x.dataset.n] === answer) x.classList.add('right');
@@ -329,17 +423,18 @@ function cloze(it, top) {
   });
 }
 
-function dialog(it, top) {
+// Dialogo a fumetti: nuova battuta con animazione, senza far scorrere tutta la pagina.
+function dialog(it, top, animate) {
   const cur = it.lines[line], me = cur.who === 'you';
-  app.innerHTML = top + `<p class="tag">Dialogo: ${esc(it.title)}</p>` +
+  render(top + `<p class="tag">💬 Dialogo: ${esc(it.title)}</p>` +
     it.lines.slice(0, line).map(l =>
       `<div class="msg ${l.who === 'you' ? 'me' : ''}"><b>${l.who === 'you' ? 'Tu' : esc(l.who)}</b>${phrase(l)}</div>`).join('') +
     (me
-      ? `<div class="msg me"><b>Tu</b><p class="it-big">🇮🇹 ${esc(cur.it)}</p></div>
+      ? `<div class="msg me new"><b>Tu</b><p class="it-big">🇮🇹 ${esc(cur.it)}</p></div>
          <p class="tag">Tocca a te: dilla in inglese</p>`
-      : `<div class="msg"><b>${esc(cur.who)}</b>${phrase(cur)}</div>${playRow}`) +
-    '<div id="say"></div>';
-  const nextLine = () => { line++; line < it.lines.length ? show() : advance(); };
+      : `<div class="msg new"><b>${esc(cur.who)}</b>${phrase(cur)}</div>${playRow}`) +
+    '<div id="say"></div>', animate);
+  const nextLine = () => { line++; line < it.lines.length ? show(false) : advance(); };
   if (me) {
     sayBlock(cur, g => { record(g, cur); nextLine(); }, true);
   } else {
@@ -348,27 +443,20 @@ function dialog(it, top) {
     document.getElementById('say').innerHTML = '<button id="go" class="main">Avanti</button>';
     on('go', nextLine);
   }
-  window.scrollTo(0, document.body.scrollHeight);
+  if (line) window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
 }
 
-// Scheda della parola: tocchi per girarla.
+// Scheda della parola: tocchi e si gira.
 function word(it, top) {
   const ex = plain(it.ex);
-  app.innerHTML = top + `<p class="tag">Parola nuova · ${esc(it.c)}</p>
-    <button id="card" class="flip" aria-label="Gira la scheda">
-      <span class="emoji">${esc(it.emoji)}</span>
-      <span class="big">${esc(it.en)}</span>
-      <span id="back" hidden><b>${esc(it.it)}</b><br><br>${esc(ex)}<br><small>${esc(it.exIt)}</small></span>
-      <small id="tap">Tocca per girare la scheda</small>
-    </button>${playRow}
+  render(top + `<p class="tag">✨ Parola nuova · ${esc(it.c)}</p>
+    <button id="card" class="flip" aria-label="Gira la scheda"><div class="inner">
+      <div class="face"><span class="emoji">${esc(it.emoji)}</span><span class="big">${esc(it.en)}</span><small>Tocca per girare la scheda</small></div>
+      <div class="face back"><b>${esc(it.it)}</b><p>${esc(ex)}</p><small>${esc(it.exIt)}</small></div>
+    </div></button>${playRow}
     <p class="hint">Ripeti la parola ad alta voce. La sapevi?</p>
-    <button id="good">✅ La so</button>
-    <button id="bad">❌ Non la so (torna nel ripasso)</button>`;
-  on('card', () => {
-    const back = document.getElementById('back');
-    back.hidden = !back.hidden;
-    document.getElementById('tap').hidden = !back.hidden;
-  });
+    <div class="row"><button id="bad">❌ Non la so</button><button id="good" class="main">✅ La so</button></div>`);
+  on('card', () => document.getElementById('card').classList.toggle('on'));
   on('play', () => speak(`${it.en}. ${ex}`));
   on('slow', () => speak(`${it.en}. ${ex}`, true));
   speak(`${it.en}. ${ex}`);
@@ -380,17 +468,29 @@ function word(it, top) {
 function finish() {
   studied();
   if (L.id) {
-    S.points += 20; // bonus fine lezione
+    addPoints(20); // bonus fine lezione
     const best = S.done[L.id];
     if (!best || ok > best.ok) S.done[L.id] = { ok, total };
   }
   save();
-  app.innerHTML = `<h1>🎉 ${esc(L.title)}: fatto!</h1>
-    <p>Risposte giuste: <b>${ok} su ${total}</b>${L.id ? ' · bonus +20 ⭐' : ''}</p>
-    <p class="stats">🔥 ${streakNow()} giorni di fila · ⭐ ${S.points} punti</p>` +
-    (mistakes.length ? '<p class="tag">Da ripassare:</p>' + mistakes.map(phrase).join('') : '<p>Nessun errore, perfetto!</p>') +
-    '<button id="home" class="main">Torna all\'inizio</button>';
+  const perfect = !mistakes.length;
+  render(`<div class="done">
+    <div class="trophy">${perfect ? '🏆' : '🎉'}</div>
+    <h1>${esc(L.title)}: fatto!</h1>
+    <div class="chips">
+      <div class="chip"><b>${ok}/${total}</b>giuste</div>
+      <div class="chip"><b>+${earned}</b>punti</div>
+      <div class="chip"><b>🔥 ${streakNow()}</b>giorni</div>
+    </div>` +
+    (perfect ? '<p class="yes">Nessun errore, perfetto!</p>'
+      : '<p class="tag">Da ripassare</p>' + mistakes.map(phrase).join('') +
+        (L.retry ? '' : '<button id="retry" class="accent">🔁 Rifai subito gli errori</button>')) +
+    '<button id="home" class="main">Torna all\'inizio</button></div>');
+  if (perfect || ok / total >= 0.7) confetti();
+  beep(true);
   on('home', home);
+  if (!perfect && !L.retry) on('retry', () => start({ retry: true, title: 'Errori',
+    items: mistakes.map(m => ({ type: 'translate', en: m.en, it: m.it })) }));
 }
 
 home();

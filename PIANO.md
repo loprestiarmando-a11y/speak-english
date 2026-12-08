@@ -37,6 +37,14 @@
 - Pulsante 🐢 per riascoltare piano, parole sbagliate evidenziate in rosso (come ELSA).
 - Senza microfono non si può saltare: prima devi ascoltare la frase fino in fondo.
 
+## Nuova grafica e miglioramenti (dicembre 2026)
+
+- Grafica nuova: pulsanti "da premere", animazioni tra le schermate, tema scuro automatico, dialoghi a fumetti.
+- Schede delle parole che si girano in 3D, coriandoli a fine lezione, suoni giusto/sbagliato (si possono spegnere).
+- Obiettivo giornaliero di 50 punti con anello che si riempie, statistiche in alto.
+- A fine lezione: "Rifai subito gli errori".
+- Dati salvati in più: `sound` (suoni sì/no) e `today` (punti di oggi). I backup vecchi restano validi.
+
 ## Rimandato a dopo
 
 Test iniziale, livelli e medaglie, conversazioni libere con AI, salvataggio in cloud, audio registrato, foto per le parole astratte al posto delle emoji, traduzione scritta.

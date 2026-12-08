@@ -3,11 +3,12 @@
 //   choose = ascolta e scegli           { type, en, it, wrong: [traduzioni sbagliate] }
 //   cloze  = completa la frase           { type, en: 'frase con la [parola] da trovare', it, wrong: [parole sbagliate] }
 //   dialog = dialogo a turni            { type, title, lines: [{ who, en, it }] }  (who: 'you' = tu)
-// context deve essere 'Lavoro', 'Viaggi' o 'Imparare'. id: unico, non cambiarlo (serve per i progressi).
+// icon: emoji della lezione. context deve essere 'Lavoro', 'Viaggi' o 'Imparare'. id: unico, non cambiarlo (serve per i progressi).
 const LESSONS = [
   // ===================== LAVORO =====================
   {
     id: 'work-meeting',
+    icon: '🤝',
     context: 'Lavoro',
     title: 'Riunione con un fornitore',
     items: [
@@ -36,6 +37,7 @@ const LESSONS = [
   },
   {
     id: 'work-phone-email',
+    icon: '📞',
     context: 'Lavoro',
     title: 'Email e telefonate',
     items: [
@@ -64,6 +66,7 @@ const LESSONS = [
   },
   {
     id: 'work-fault',
+    icon: '🚨',
     context: 'Lavoro',
     title: 'Segnalare un guasto',
     items: [
@@ -95,6 +98,7 @@ const LESSONS = [
   // ===================== VIAGGI =====================
   {
     id: 'travel-airport',
+    icon: '✈️',
     context: 'Viaggi',
     title: 'In aeroporto',
     items: [
@@ -125,6 +129,7 @@ const LESSONS = [
   },
   {
     id: 'travel-hotel',
+    icon: '🏨',
     context: 'Viaggi',
     title: 'In hotel',
     items: [
@@ -155,6 +160,7 @@ const LESSONS = [
   },
   {
     id: 'travel-out',
+    icon: '🍝',
     context: 'Viaggi',
     title: 'Ristorante, strada ed emergenze',
     items: [
@@ -187,6 +193,7 @@ const LESSONS = [
   // ===================== IMPARARE =====================
   {
     id: 'learn-tech',
+    icon: '🤖',
     context: 'Imparare',
     title: 'Video di tecnologia e AI',
     items: [
@@ -214,6 +221,7 @@ const LESSONS = [
   },
   {
     id: 'learn-sport',
+    icon: '⚽',
     context: 'Imparare',
     title: 'Parlare di sport',
     items: [
@@ -241,6 +249,7 @@ const LESSONS = [
   },
   {
     id: 'learn-smarthome',
+    icon: '🏠',
     context: 'Imparare',
     title: 'Casa intelligente (domotica)',
     items: [
