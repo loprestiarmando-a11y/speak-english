@@ -29,9 +29,17 @@
 - **Serie di giorni**: continua se fai almeno una lezione o un ripasso al giorno.
 - **Ripasso**: le frasi sbagliate tornano dopo 1, 3 e 7 giorni ed escono dopo 3 risposte giuste di fila.
 
+## Aggiunte dopo lo studio delle altre app (dicembre 2026)
+
+- Schede delle parole con emoji, da girare con un tocco (come Drops).
+- "Traduci tu": vedi l'italiano e lo dici in inglese, poi senti quello giusto (come Pimsleur). Si usa alla fine di ogni lezione, nelle tue battute dei dialoghi e nel ripasso delle frasi.
+- "Completa la frase" con le tessere (come Lingvist): 2 per lezione e nel ripasso delle parole.
+- Pulsante 🐢 per riascoltare piano, parole sbagliate evidenziate in rosso (come ELSA).
+- Senza microfono non si può saltare: prima devi ascoltare la frase fino in fondo.
+
 ## Rimandato a dopo
 
-Test iniziale, livelli e medaglie, conversazioni libere con AI, salvataggio in cloud, audio registrato.
+Test iniziale, livelli e medaglie, conversazioni libere con AI, salvataggio in cloud, audio registrato, foto per le parole astratte al posto delle emoji, traduzione scritta.
 
 ## Come la costruiamo (Fase 2, con /ponytail)
 

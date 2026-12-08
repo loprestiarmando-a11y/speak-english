@@ -1,6 +1,7 @@
 // Le lezioni. Tipi di esercizio:
 //   repeat = ascolta e ripeti           { type, en, it }
 //   choose = ascolta e scegli           { type, en, it, wrong: [traduzioni sbagliate] }
+//   cloze  = completa la frase           { type, en: 'frase con la [parola] da trovare', it, wrong: [parole sbagliate] }
 //   dialog = dialogo a turni            { type, title, lines: [{ who, en, it }] }  (who: 'you' = tu)
 // context deve essere 'Lavoro', 'Viaggi' o 'Imparare'. id: unico, non cambiarlo (serve per i progressi).
 const LESSONS = [
@@ -12,6 +13,8 @@ const LESSONS = [
     items: [
       { type: 'repeat', en: "Thanks for joining. Let's go through the agenda.", it: "Grazie di essere qui. Vediamo l'ordine del giorno." },
       { type: 'repeat', en: 'Where are we with the GSM-R upgrade?', it: "A che punto siamo con l'aggiornamento GSM-R?" },
+      { type: 'cloze', en: "The installation is two weeks behind [schedule].", it: "L'installazione è in ritardo di due settimane sul programma.", wrong: ["agenda", "deadline", "meeting"] },
+      { type: 'cloze', en: "Please send us a cost [estimate] by Friday.", it: "Per favore mandateci un preventivo entro venerdì.", wrong: ["report", "answer", "message"] },
       { type: 'choose', en: 'The installation is two weeks behind schedule.', it: "L'installazione è in ritardo di due settimane sul programma.",
         wrong: ["L'installazione finirà tra due settimane.", "L'installazione è in anticipo di due settimane."] },
       { type: 'repeat', en: 'Could you walk us through the test results?', it: 'Potrebbe illustrarci i risultati dei test?' },
@@ -38,6 +41,8 @@ const LESSONS = [
     items: [
       { type: 'repeat', en: "Hi, I'm calling from the telecoms department of the railway.", it: 'Salve, chiamo dal reparto telecomunicazioni della ferrovia.' },
       { type: 'repeat', en: "I'm calling about the delivery of the new radios.", it: 'Chiamo per la consegna delle nuove radio.' },
+      { type: 'cloze', en: "Could you ask him to call me [back] this afternoon?", it: "Potrebbe chiedergli di richiamarmi oggi pomeriggio?", wrong: ["off", "down", "away"] },
+      { type: 'cloze', en: "Please find [attached] the updated schedule.", it: "In allegato trova il programma aggiornato.", wrong: ["joined", "added", "linked"] },
       { type: 'choose', en: "I'm afraid he's in a meeting. Can I take a message?", it: 'Purtroppo è in riunione. Posso prendere un messaggio?',
         wrong: ["È appena uscito, richiami domani.", 'Le passo subito il suo collega.'] },
       { type: 'repeat', en: 'Could you ask him to call me back this afternoon?', it: 'Potrebbe chiedergli di richiamarmi oggi pomeriggio?' },
@@ -64,6 +69,8 @@ const LESSONS = [
     items: [
       { type: 'repeat', en: "We've lost radio coverage between two stations.", it: 'Abbiamo perso la copertura radio tra due stazioni.' },
       { type: 'repeat', en: 'The base station has been down since this morning.', it: 'La stazione base è fuori servizio da stamattina.' },
+      { type: 'cloze', en: "The base station has been [down] since this morning.", it: "La stazione base è fuori servizio da stamattina.", wrong: ["low", "under", "behind"] },
+      { type: 'cloze', en: "We need someone on [site] today.", it: "Serve qualcuno sul posto oggi.", wrong: ["place", "area", "zone"] },
       { type: 'choose', en: "Trains are running, but drivers can't call the control centre.", it: 'I treni circolano, ma i macchinisti non riescono a chiamare il posto centrale.',
         wrong: ['I treni sono fermi e il posto centrale è chiuso.', 'I macchinisti chiamano il posto centrale troppo spesso.'] },
       { type: 'repeat', en: "It's a high priority fault. We need someone on site today.", it: 'È un guasto ad alta priorità. Serve qualcuno sul posto oggi.' },
@@ -93,6 +100,8 @@ const LESSONS = [
     items: [
       { type: 'repeat', en: "I'd like to check in for my flight to London.", it: 'Vorrei fare il check-in per il mio volo per Londra.' },
       { type: 'repeat', en: 'Can I take this bag on board?', it: 'Posso portare questa borsa a bordo?' },
+      { type: 'cloze', en: "Could I have an [aisle] seat, please?", it: "Potrei avere un posto lato corridoio, per favore?", wrong: ["hall", "street", "floor"] },
+      { type: 'cloze', en: "Your flight has been [delayed] by forty minutes.", it: "Il tuo volo è in ritardo di quaranta minuti.", wrong: ["cancelled", "boarded", "landed"] },
       { type: 'choose', en: 'Your flight has been delayed by forty minutes.', it: 'Il tuo volo è in ritardo di quaranta minuti.',
         wrong: ['Il tuo volo è stato cancellato.', 'Il tuo volo parte tra quattordici minuti.'] },
       { type: 'repeat', en: 'Could I have an aisle seat, please?', it: 'Potrei avere un posto lato corridoio, per favore?' },
@@ -121,6 +130,8 @@ const LESSONS = [
     items: [
       { type: 'repeat', en: 'Hi, I have a reservation under the name Rossi.', it: 'Salve, ho una prenotazione a nome Rossi.' },
       { type: 'repeat', en: 'What time is breakfast served?', it: 'A che ora viene servita la colazione?' },
+      { type: 'cloze', en: "I have a [reservation] under the name Rossi.", it: "Ho una prenotazione a nome Rossi.", wrong: ["passport", "bill", "key"] },
+      { type: 'cloze', en: "I'm sorry, we're fully [booked] tonight.", it: "Mi dispiace, stanotte siamo al completo.", wrong: ["closed", "paid", "open"] },
       { type: 'choose', en: 'Checkout is at eleven, but you can leave your bags here.', it: 'Il check-out è alle undici, ma può lasciare qui i bagagli.',
         wrong: ['Il check-out è alle sette e i bagagli vanno portati in camera.', 'La colazione è alle undici.'] },
       { type: 'repeat', en: "The air conditioning in my room isn't working.", it: "L'aria condizionata nella mia camera non funziona." },
@@ -149,6 +160,8 @@ const LESSONS = [
     items: [
       { type: 'repeat', en: 'A table for two, please.', it: 'Un tavolo per due, per favore.' },
       { type: 'repeat', en: 'What do you recommend?', it: 'Cosa mi consiglia?' },
+      { type: 'cloze', en: "Can I pay by [card]?", it: "Posso pagare con la carta?", wrong: ["money", "coin", "bill"] },
+      { type: 'cloze', en: "It's about ten minutes on [foot].", it: "Sono circa dieci minuti a piedi.", wrong: ["feet", "walk", "leg"] },
       { type: 'choose', en: 'Are you ready to order, or do you need a few more minutes?', it: 'Siete pronti per ordinare o vi servono ancora alcuni minuti?',
         wrong: ['Volete il conto adesso?', 'Il tavolo sarà pronto tra pochi minuti.'] },
       { type: 'repeat', en: 'I have a nut allergy. Are there any nuts in this dish?', it: "Ho un'allergia alla frutta a guscio. Ce n'è in questo piatto?" },
@@ -181,6 +194,8 @@ const LESSONS = [
       { type: 'choose', en: "Let's break it down step by step.", it: 'Analizziamolo passo dopo passo.',
         wrong: ['Facciamo una pausa di qualche minuto.', 'Saltiamo questa parte.'] },
       { type: 'repeat', en: 'The model learns patterns from huge amounts of data.', it: 'Il modello impara schemi da enormi quantità di dati.' },
+      { type: 'cloze', en: "The model learns [patterns] from huge amounts of data.", it: "Il modello impara schemi da enormi quantità di dati.", wrong: ["colours", "tickets", "engines"] },
+      { type: 'cloze', en: "Don't forget to like and [subscribe].", it: "Non dimenticate di mettere mi piace e iscrivervi.", wrong: ["describe", "subtract", "support"] },
       { type: 'choose', en: "Don't forget to like and subscribe.", it: 'Non dimenticate di mettere mi piace e iscrivervi.',
         wrong: ['Lasciate un commento qui sotto.', 'Guardate anche il video precedente.'] },
       { type: 'repeat', en: "That's a really good point. Could you give an example?", it: 'È un ottimo punto. Potrebbe fare un esempio?' },
@@ -206,6 +221,8 @@ const LESSONS = [
       { type: 'choose', en: 'They scored in the last minute and won two to one.', it: "Hanno segnato all'ultimo minuto e hanno vinto due a uno.",
         wrong: ["Hanno perso due a uno all'ultimo minuto.", 'La partita è finita in pareggio.'] },
       { type: 'repeat', en: 'What a game! The second half was amazing.', it: 'Che partita! Il secondo tempo è stato fantastico.' },
+      { type: 'cloze', en: "They [scored] in the last minute.", it: "Hanno segnato all'ultimo minuto.", wrong: ["scared", "scrolled", "scoring"] },
+      { type: 'cloze', en: "He's been [injured] for most of the season.", it: "È stato infortunato per gran parte della stagione.", wrong: ["injection", "enjoyed", "insured"] },
       { type: 'repeat', en: 'I go running three times a week.', it: 'Vado a correre tre volte a settimana.' },
       { type: 'dialog', title: 'Chiacchiere sullo sport', lines: [
         { who: 'Friend', en: 'Are you into football?', it: 'Ti piace il calcio?' },
@@ -231,6 +248,8 @@ const LESSONS = [
       { type: 'choose', en: 'The sensor turns on the lights when it detects motion.', it: 'Il sensore accende le luci quando rileva un movimento.',
         wrong: ['Il sensore spegne le luci a mezzanotte.', 'Il sensore misura la temperatura della stanza.'] },
       { type: 'repeat', en: 'Does this device work without an internet connection?', it: 'Questo dispositivo funziona senza connessione a internet?' },
+      { type: 'cloze', en: "The sensor turns on the lights when it [detects] motion.", it: "Il sensore accende le luci quando rileva un movimento.", wrong: ["protects", "deletes", "delays"] },
+      { type: 'cloze', en: "The battery in the door sensor is running [low].", it: "La batteria del sensore della porta si sta scaricando.", wrong: ["high", "long", "fast"] },
       { type: 'repeat', en: 'I set up a routine that closes the blinds at sunset.', it: 'Ho impostato una routine che chiude le tapparelle al tramonto.' },
       { type: 'dialog', title: 'Al negozio di elettronica', lines: [
         { who: 'Shop assistant', en: 'Hi, are you looking for anything in particular?', it: 'Salve, cerca qualcosa in particolare?' },

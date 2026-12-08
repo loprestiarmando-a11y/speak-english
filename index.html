@@ -18,7 +18,20 @@
   .best { float: right; color: #2f7d32; font-size: 16px; }
   .level { display: flex; justify-content: space-between; align-items: center; }
   select { font-size: 18px; padding: 6px 10px; border-radius: 10px; }
-  .word summary { font-size: 28px; font-weight: 600; }
+  [hidden] { display: none !important; }
+  .row { display: flex; gap: 10px; }
+  .row button { flex: 1; text-align: center; }
+  .target { font-size: 20px; background: #fff; padding: 14px; border-radius: 14px; }
+  .miss { color: #c62828; text-decoration: underline wavy; }
+  .it-big { font-size: 21px; background: #fff; padding: 14px; border-radius: 14px; margin: 8px 0; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tile { width: auto; margin: 0; text-align: center; }
+  .flip { text-align: center; padding: 24px 14px; }
+  .flip span, .flip small { display: block; }
+  .emoji { font-size: 80px; line-height: 1.2; }
+  .big { font-size: 30px; font-weight: 600; margin: 6px 0; }
+  #back { margin-top: 12px; font-size: 19px; }
+  #back small, #tap { color: #666; font-size: 15px; }
   button { display: block; width: 100%; margin: 10px 0; padding: 14px; font-size: 18px; border: 2px solid #d0d4e0; border-radius: 14px; background: #fff; color: inherit; cursor: pointer; text-align: left; }
   button.main { background: #2f7d32; border-color: #2f7d32; color: #fff; text-align: center; font-weight: 600; }
   button:disabled { cursor: default; }

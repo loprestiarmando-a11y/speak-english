@@ -9,6 +9,9 @@ const shuffle = a => a.sort(() => Math.random() - 0.5);
 const phrase = p => `<details class="phrase"><summary>${esc(p.en)}</summary>${esc(p.it)}</details>`;
 // Data di oggi (o tra n giorni) nel formato 2026-12-08.
 const day = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv'); };
+// Frasi con la [parola] da completare.
+const plain = s => s.replace(/[[\]]/g, '');
+const gapWord = s => s.match(/\[(.+?)\]/)[1];
 
 // ---------- Livello: cambia velocità della voce e severità del microfono ----------
 const LEVELS = { A2: { rate: 0.8, pass: 0.6 }, B1: { rate: 0.9, pass: 0.7 }, B2: { rate: 1, pass: 0.8 } };
@@ -65,20 +68,36 @@ const WORD_LIST = [];
 for (let k = 0; k < Math.max(...Object.values(WORDS).map(a => a.length)); k++) {
   for (const c in WORDS) {
     const w = WORDS[c][k];
-    if (w) WORD_LIST.push({ type: 'word', c, en: w[0], it: w[1], ex: w[2], exIt: w[3] });
+    if (w) WORD_LIST.push({ type: 'word', c, emoji: w[0], en: w[1], it: w[2], ex: w[3], exIt: w[4] });
   }
 }
+const WORD_BY_EN = Object.fromEntries(WORD_LIST.map(w => [w.en, w]));
 const WORDS_PER_DAY = 10;
 const wordsLeftToday = () => Math.max(0, WORDS_PER_DAY - Object.values(S.words).filter(d => d === day()).length);
 
+// Esercizio "Completa la frase" fatto con la frase d'esempio di una parola.
+function wordCloze(w) {
+  const others = shuffle(WORD_LIST.filter(x => x.c === w.c && x !== w)).slice(0, 3).map(x => gapWord(x.ex));
+  return { type: 'cloze', en: w.ex, it: w.exIt, wrong: others, rec: { en: w.en, it: w.it } };
+}
+
 // ---------- Voce e microfono ----------
-function speak(text) {
+let heard = false, utter = null; // heard: la frase è stata ascoltata fino in fondo
+function speak(text, slow) {
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
+  const u = utter = new SpeechSynthesisUtterance(text);
+  heard = false;
   u.lang = 'en-US';
-  u.rate = LEVELS[S.level].rate;
+  u.rate = LEVELS[S.level].rate * (slow ? 0.6 : 1);
+  u.onend = u.onerror = () => {
+    if (u !== utter) return;
+    heard = true;
+    document.querySelectorAll('.after-listen').forEach(b => { b.disabled = false; });
+  };
   speechSynthesis.speak(u);
 }
+const playRow = '<div class="row"><button id="play">🔊 Ascolta</button><button id="slow">🐢 Piano</button></div>';
+function wirePlay(text) { on('play', () => speak(text)); on('slow', () => speak(text, true)); }
 
 function listen(onText, onFail) {
   speechSynthesis.cancel();
@@ -91,11 +110,16 @@ function listen(onText, onFail) {
   try { r.start(); } catch { onFail('start'); }
 }
 
-// Quante parole della frase giusta hai detto (da 0 a 1).
+// Confronto tra la frase giusta e quella detta.
 const words = s => s.toLowerCase().replace(/[^a-z0-9' ]/g, ' ').split(/\s+/).filter(Boolean);
 function score(target, said) {
   const t = words(target), s = new Set(words(said));
   return t.filter(w => s.has(w)).length / t.length;
+}
+// La frase giusta con in rosso le parole che mancano o sono sbagliate.
+function marked(target, said) {
+  const s = new Set(words(said));
+  return target.split(' ').map(t => words(t).every(w => s.has(w)) ? esc(t) : `<span class="miss">${esc(t)}</span>`).join(' ');
 }
 
 // ---------- Schermata iniziale ----------
@@ -119,7 +143,7 @@ function home() {
     <button id="import">📂 Importa backup</button>
     <input type="file" id="file" accept=".json,application/json" hidden>`;
 
-  app.querySelectorAll('.card').forEach(b => { b.onclick = () => start(LESSONS[b.dataset.n]); });
+  app.querySelectorAll('.card').forEach(b => { b.onclick = () => lesson(LESSONS[b.dataset.n]); });
   if (due) on('rev', review);
   on('voc', vocab);
   document.getElementById('level').onchange = e => { S.level = e.target.value; save(); };
@@ -150,8 +174,16 @@ function start(session) {
   show();
 }
 
+// Lezione: alla fine due frasi già viste da tradurre tu (come Pimsleur).
+function lesson(l) {
+  const recall = shuffle(l.items.filter(x => x.type === 'repeat')).slice(0, 2).map(x => ({ type: 'translate', en: x.en, it: x.it }));
+  start({ ...l, items: [...l.items, ...recall] });
+}
+
+// Ripasso: le parole come "Completa la frase", le frasi come "Traduci tu".
 function review() {
-  start({ review: true, title: 'Ripasso', items: shuffle(dueList()).slice(0, 20).map(r => ({ type: 'repeat', en: r.en, it: r.it })) });
+  start({ review: true, title: 'Ripasso', items: shuffle(dueList()).slice(0, 20).map(r =>
+    WORD_BY_EN[r.en] ? wordCloze(WORD_BY_EN[r.en]) : { type: 'translate', en: r.en, it: r.it }) });
 }
 
 function vocab() {
@@ -180,53 +212,80 @@ function show() {
   const it = L.items[i];
   const top = `<div class="top"><button id="exit" aria-label="Esci">✕</button>
     <div class="bar"><div style="width:${100 * i / L.items.length}%"></div></div></div>`;
-  ({ repeat, choose, dialog, word })[it.type](it, top);
+  ({ repeat, translate, choose, cloze, dialog, word })[it.type](it, top);
   on('exit', home);
 }
 
-// Parte "parla": microfono se c'è, altrimenti giudichi tu.
-function sayBlock(p, done) {
+// Parte "parla". hidden = la frase inglese è nascosta (la traduci tu).
+// Con il microfono: controlla le parole. Senza: ascolti la frase e giudichi tu.
+function sayBlock(p, done, hidden) {
   const box = document.getElementById('say');
+  const answer = said => `<p class="tag">Risposta giusta:</p><p class="target">${said === undefined ? esc(p.en) : marked(p.en, said)}</p>` + playRow;
+
   const selfCheck = (msg = '') => {
-    box.innerHTML = msg + `<p class="hint">Dilla ad alta voce, poi giudica tu:</p>
-      <button id="good">✅ Detta bene</button>
-      <button id="bad">🔁 Da rifare (torna nel ripasso)</button>`;
-    on('good', () => done(true));
-    on('bad', () => done(false));
+    if (hidden) {
+      box.innerHTML = msg + '<p class="hint">Dilla ad alta voce in inglese, poi controlla.</p><button id="show" class="main">👀 Mostra la risposta</button>';
+      return on('show', () => {
+        speak(p.en);
+        box.innerHTML = answer() + judge("Com'era?");
+        wirePlay(p.en);
+        wireJudge();
+      });
+    }
+    box.innerHTML = msg + judge('Ascolta la frase fino in fondo, ripetila ad alta voce, poi giudica tu:');
+    wireJudge();
   };
+  const judge = hint => `<p class="hint">${hint}</p>
+    <button id="good" class="after-listen"${heard ? '' : ' disabled'}>✅ Detta bene</button>
+    <button id="bad" class="after-listen"${heard ? '' : ' disabled'}>🔁 Da rifare (torna nel ripasso)</button>`;
+  const wireJudge = () => { on('good', () => done(true)); on('bad', () => done(false)); };
+
   const mic = (msg = '', good) => {
-    box.innerHTML = msg + `<button id="mic">🎤 ${good === undefined ? 'Parla' : 'Riprova'}</button>` +
-      (good === undefined ? '' : '<button id="go" class="main">Avanti</button>');
+    const first = good === undefined;
+    box.innerHTML = msg + `<button id="mic"${first ? ' class="main"' : ''}>🎤 ${first ? (hidden ? 'Dilla in inglese' : 'Parla') : 'Riprova'}</button>` +
+      (first ? (hidden ? '<button id="idk">🤷 Non lo so, mostrami</button>' : '') : '<button id="go" class="main">Avanti</button>');
     on('mic', () => {
       box.innerHTML = '<p class="hint">🎤 Ti ascolto… parla ora.</p>';
       listen(said => {
         const g = score(p.en, said) >= LEVELS[S.level].pass;
-        mic(`<p>Hai detto: <i>${esc(said)}</i></p><p class="${g ? 'yes' : 'no'}">${g ? '👍 Ottimo!' : 'Non proprio: riascolta e riprova.'}</p>`, g);
+        if (hidden) speak(p.en);
+        mic(`<p>Hai detto: <i>${esc(said)}</i></p>` + (hidden ? answer(said) : `<p class="target">${marked(p.en, said)}</p>`) +
+          `<p class="${g ? 'yes' : 'no'}">${g ? '👍 Ottimo!' : 'Non proprio: le parole in rosso mancano o sono sbagliate. Riascolta e riprova.'}</p>`, g);
+        if (hidden) wirePlay(p.en);
       }, err => {
         if (err === 'no-speech') mic('<p class="hint">Non ho sentito nulla, riprova.</p>');
         else selfCheck('<p class="hint">Il microfono non funziona qui (sei offline o non hai dato il permesso).</p>');
       });
     });
-    if (good !== undefined) on('go', () => done(good));
+    if (first && hidden) on('idk', () => {
+      speak(p.en);
+      mic(answer() + '<p class="hint">Ascoltala e prova a ripeterla.</p>', false);
+      wirePlay(p.en);
+    });
+    if (!first) on('go', () => done(good));
   };
   Rec ? mic() : selfCheck();
 }
 
 function repeat(it, top) {
-  app.innerHTML = top + `<p class="tag">Ascolta e ripeti</p>${phrase(it)}
-    <button id="play">🔊 Ascolta</button><div id="say"></div>`;
-  on('play', () => speak(it.en));
+  app.innerHTML = top + `<p class="tag">Ascolta e ripeti</p>${phrase(it)}${playRow}<div id="say"></div>`;
+  wirePlay(it.en);
   speak(it.en);
   sayBlock(it, g => { record(g, it); advance(); });
 }
 
+function translate(it, top) {
+  app.innerHTML = top + `<p class="tag">Traduci tu: come si dice in inglese?</p>
+    <p class="it-big">🇮🇹 ${esc(it.it)}</p><div id="say"></div>`;
+  sayBlock(it, g => { record(g, it); advance(); }, true);
+}
+
 function choose(it, top) {
   const opts = shuffle([it.it, ...it.wrong]);
-  app.innerHTML = top + `<p class="tag">Ascolta e scegli il significato</p>
-    <button id="play" class="main">🔊 Ascolta</button>
+  app.innerHTML = top + `<p class="tag">Ascolta e scegli il significato</p>${playRow}
     ${opts.map((o, n) => `<button class="opt" data-n="${n}">${esc(o)}</button>`).join('')}
     <div id="after"></div>`;
-  on('play', () => speak(it.en));
+  wirePlay(it.en);
   speak(it.en);
   app.querySelectorAll('.opt').forEach(b => {
     b.onclick = () => {
@@ -244,18 +303,47 @@ function choose(it, top) {
   });
 }
 
+// Completa la frase: scegli la parola mancante, poi ascolti e ripeti la frase intera.
+function cloze(it, top) {
+  const answer = gapWord(it.en).toLowerCase(), full = plain(it.en);
+  const opts = shuffle([answer, ...it.wrong.map(w => w.toLowerCase())]);
+  app.innerHTML = top + `<p class="tag">Completa la frase</p>
+    ${phrase({ en: it.en.replace(/\[.+?\]/, '_____'), it: it.it })}
+    <div class="tiles">${opts.map((o, n) => `<button class="opt tile" data-n="${n}">${esc(o)}</button>`).join('')}</div>
+    <div id="after"></div>`;
+  app.querySelectorAll('.tile').forEach(b => {
+    b.onclick = () => {
+      const g = opts[b.dataset.n] === answer;
+      app.querySelectorAll('.tile').forEach(x => {
+        x.disabled = true;
+        if (opts[x.dataset.n] === answer) x.classList.add('right');
+      });
+      if (!g) b.classList.add('wrong');
+      document.getElementById('after').innerHTML =
+        `<p class="${g ? 'yes' : 'no'}">${g ? '👍 Giusto! Ora ripeti tutta la frase.' : 'Sbagliato. Ascolta e ripeti la frase giusta.'}</p>
+         ${phrase({ en: full, it: it.it })}${playRow}<div id="say"></div>`;
+      wirePlay(full);
+      speak(full);
+      sayBlock({ en: full }, g2 => { record(g && g2, it.rec || { en: full, it: it.it }); advance(); });
+    };
+  });
+}
+
 function dialog(it, top) {
-  const cur = it.lines[line];
+  const cur = it.lines[line], me = cur.who === 'you';
   app.innerHTML = top + `<p class="tag">Dialogo: ${esc(it.title)}</p>` +
-    it.lines.slice(0, line + 1).map(l =>
+    it.lines.slice(0, line).map(l =>
       `<div class="msg ${l.who === 'you' ? 'me' : ''}"><b>${l.who === 'you' ? 'Tu' : esc(l.who)}</b>${phrase(l)}</div>`).join('') +
-    `<p class="tag">${cur.who === 'you' ? 'Tocca a te: di\' la tua battuta' : ''}</p>
-     <button id="play">🔊 Ascolta</button><div id="say"></div>`;
+    (me
+      ? `<div class="msg me"><b>Tu</b><p class="it-big">🇮🇹 ${esc(cur.it)}</p></div>
+         <p class="tag">Tocca a te: dilla in inglese</p>`
+      : `<div class="msg"><b>${esc(cur.who)}</b>${phrase(cur)}</div>${playRow}`) +
+    '<div id="say"></div>';
   const nextLine = () => { line++; line < it.lines.length ? show() : advance(); };
-  on('play', () => speak(cur.en));
-  if (cur.who === 'you') {
-    sayBlock(cur, g => { record(g, cur); nextLine(); });
+  if (me) {
+    sayBlock(cur, g => { record(g, cur); nextLine(); }, true);
   } else {
+    wirePlay(cur.en);
     speak(cur.en);
     document.getElementById('say').innerHTML = '<button id="go" class="main">Avanti</button>';
     on('go', nextLine);
@@ -263,16 +351,27 @@ function dialog(it, top) {
   window.scrollTo(0, document.body.scrollHeight);
 }
 
+// Scheda della parola: tocchi per girarla.
 function word(it, top) {
+  const ex = plain(it.ex);
   app.innerHTML = top + `<p class="tag">Parola nuova · ${esc(it.c)}</p>
-    <details class="phrase word"><summary>${esc(it.en)}</summary>${esc(it.it)}</details>
-    <p class="tag">Esempio</p>${phrase({ en: it.ex, it: it.exIt })}
-    <button id="play">🔊 Ascolta</button>
+    <button id="card" class="flip" aria-label="Gira la scheda">
+      <span class="emoji">${esc(it.emoji)}</span>
+      <span class="big">${esc(it.en)}</span>
+      <span id="back" hidden><b>${esc(it.it)}</b><br><br>${esc(ex)}<br><small>${esc(it.exIt)}</small></span>
+      <small id="tap">Tocca per girare la scheda</small>
+    </button>${playRow}
     <p class="hint">Ripeti la parola ad alta voce. La sapevi?</p>
     <button id="good">✅ La so</button>
     <button id="bad">❌ Non la so (torna nel ripasso)</button>`;
-  on('play', () => speak(`${it.en}. ${it.ex}`));
-  speak(`${it.en}. ${it.ex}`);
+  on('card', () => {
+    const back = document.getElementById('back');
+    back.hidden = !back.hidden;
+    document.getElementById('tap').hidden = !back.hidden;
+  });
+  on('play', () => speak(`${it.en}. ${ex}`));
+  on('slow', () => speak(`${it.en}. ${ex}`, true));
+  speak(`${it.en}. ${ex}`);
   const done = g => { S.words[it.en] = day(); record(g, it); advance(); };
   on('good', () => done(true));
   on('bad', () => done(false));
