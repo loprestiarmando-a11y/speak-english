@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="it" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -9,19 +9,21 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Speak English">
-<meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#11131a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#11131a">
 <style>
-  /* ---------- Colori (chiaro e scuro automatico) ---------- */
+  /* ---------- Colori: tema scuro, chiaro o automatico (data-theme) ---------- */
   :root {
     --bg: #f4f6fb; --card: #fff; --text: #1c1f2a; --muted: #6b7183; --line: #e3e7f0;
     --green: #22a35a; --green-d: #198246; --red: #e5484d; --orange: #f08a24; --orange-d: #c96d12;
     --soft-green: #e4f6ea; --soft-red: #fde8e8;
     --hero: linear-gradient(135deg, #22a35a, #1b8a8f);
+    color-scheme: light;
   }
+  :root[data-theme=dark] { --bg: #11131a; --card: #1c1f2a; --text: #eef0f6; --muted: #9aa1b4; --line: #2c3140;
+    --soft-green: #173524; --soft-red: #3a1d1f; color-scheme: dark; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #11131a; --card: #1c1f2a; --text: #eef0f6; --muted: #9aa1b4; --line: #2c3140;
-      --soft-green: #173524; --soft-red: #3a1d1f; }
+    :root[data-theme=auto] { --bg: #11131a; --card: #1c1f2a; --text: #eef0f6; --muted: #9aa1b4; --line: #2c3140;
+      --soft-green: #173524; --soft-red: #3a1d1f; color-scheme: dark; }
   }
 
   /* ---------- Base ---------- */
@@ -133,6 +135,26 @@
   .back p { margin: 14px 0 4px; font-size: 18px; }
   .back small { color: rgba(255, 255, 255, .85); margin: 0; }
 
+  /* Obiettivo, medaglie, letture */
+  .mini { display: block; height: 8px; margin-top: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .mini i { display: block; height: 100%; background: linear-gradient(90deg, #8b5cf6, #3b6ef5); border-radius: 4px; }
+  .hero .mini { background: rgba(255, 255, 255, .25); }
+  .hero .mini i { background: #fff; }
+  .freeze { font-size: 14px; opacity: .9; }
+  input[type=date] { font: inherit; padding: 6px 10px; border-radius: 10px; border: 2px solid var(--line); background: var(--card); color: inherit; }
+  .plus { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .plus button { margin: 0; text-align: center; font-weight: 700; }
+  .medals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .medal { background: var(--card); border: 2px solid var(--line); border-radius: 18px; padding: 14px 6px; text-align: center; font-size: 13px; }
+  .medal span { display: block; font-size: 40px; margin-bottom: 6px; }
+  .medal.locked { opacity: .35; filter: grayscale(1); }
+  .sent { margin: 6px 0; padding: 10px 14px; background: var(--card); border-radius: 14px; color: var(--muted); }
+  .sent summary { list-style: none; cursor: pointer; color: var(--text); font-size: 19px; line-height: 1.45; }
+  .sent summary::-webkit-details-marker { display: none; }
+  .sent[open] { border-left: 4px solid var(--green); }
+  .sent[open] summary { margin-bottom: 6px; }
+  .q { font-weight: 700; margin: 18px 0 4px; }
+
   /* Fine lezione */
   .trophy { font-size: 96px; text-align: center; animation: pop .6s cubic-bezier(.3, 1.6, .5, 1); }
   .done h1 { text-align: center; }
@@ -145,6 +167,7 @@
 <main id="app"></main>
 <script src="lessons.js"></script>
 <script src="words.js"></script>
+<script src="readings.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

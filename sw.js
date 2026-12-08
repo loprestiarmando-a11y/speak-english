@@ -1,7 +1,7 @@
 // Fa funzionare l'app offline: con internet prende i file aggiornati e li salva,
 // senza internet usa quelli salvati.
 const CACHE = 'speak-english';
-const FILES = ['./', 'index.html', 'app.js', 'lessons.js', 'words.js', 'manifest.json', 'icon-180.png', 'icon-512.png'];
+const FILES = ['./', 'index.html', 'app.js', 'lessons.js', 'words.js', 'readings.js','manifest.json', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   self.skipWaiting();

@@ -45,6 +45,18 @@
 - A fine lezione: "Rifai subito gli errori".
 - Dati salvati in più: `sound` (suoni sì/no) e `today` (punti di oggi). I backup vecchi restano validi.
 
+## Obiettivo a tempo, medaglie, letture (dicembre 2026)
+
+- Tema scuro predefinito; in Impostazioni: Scuro / Chiaro / Automatico.
+- Obiettivo "livello X entro la data Y": ~200 ore per livello (stima Cambridge). Il tempo si conta da solo durante esercizi e letture; i minuti fatti fuori (video, riunioni…) si aggiungono a mano. Mostra "in linea / indietro" e i minuti al giorno necessari.
+- Pausa della serie 🧊: un giorno saltato a settimana non azzera la serie.
+- 16 medaglie, calcolate dai progressi.
+- 3 letture tocca-e-traduci (AI, padel, domotica) con 2 domande ciascuna.
+- Niente promemoria/notifiche (scelta dell'utente).
+- Dati salvati in più: `theme`, `goal`, `minutes`, `freezeUsed`, `bestStreak`, `read`.
+
+## Prossimo: test di livello serio (da progettare)
+
 ## Rimandato a dopo
 
 Test iniziale, livelli e medaglie, conversazioni libere con AI, salvataggio in cloud, audio registrato, foto per le parole astratte al posto delle emoji, traduzione scritta.

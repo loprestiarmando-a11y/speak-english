@@ -26,6 +26,8 @@ function render(html, animate = true) {
 // ---------- Impostazioni fisse ----------
 const LEVELS = { A2: { rate: 0.8, pass: 0.6 }, B1: { rate: 0.9, pass: 0.7 }, B2: { rate: 1, pass: 0.8 } };
 const DAILY_GOAL = 50; // punti al giorno
+const LEVEL_ORDER = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const HOURS_PER_LEVEL = 200; // stima Cambridge English: ore di studio guidato per salire di un livello
 const CONTEXTS = { Lavoro: { icon: '💼', color: '#3b6ef5' }, Viaggi: { icon: '✈️', color: '#f08a24' }, Imparare: { icon: '🎓', color: '#8b5cf6' } };
 
 // ---------- Progressi salvati sul telefono ----------
@@ -44,7 +46,21 @@ function valid(s) {
 function upgrade(s) {
   if (typeof s.sound !== 'boolean') s.sound = true;
   if (!isObj(s.today) || typeof s.today.day !== 'string' || typeof s.today.pts !== 'number') s.today = { day: day(), pts: 0 };
+  if (!['dark', 'light', 'auto'].includes(s.theme)) s.theme = 'dark';
+  if (!isObj(s.minutes) || !Object.values(s.minutes).every(n => typeof n === 'number')) s.minutes = {};
+  if (s.freezeUsed !== null && typeof s.freezeUsed !== 'string') s.freezeUsed = null;
+  if (typeof s.bestStreak !== 'number') s.bestStreak = s.streak;
+  if (!isObj(s.read)) s.read = {};
+  const g = s.goal, dateOk = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);
+  if (!(isObj(g) && LEVEL_ORDER.includes(g.level) && LEVEL_ORDER.includes(g.from) && dateOk(g.date) && dateOk(g.start))) s.goal = null;
   return s;
+}
+
+// Tema: scuro, chiaro o automatico (segue l'iPhone).
+function applyTheme() {
+  document.documentElement.dataset.theme = S.theme;
+  const dark = S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelector('meta[name=theme-color]').content = dark ? '#11131a' : '#f4f6fb';
 }
 function load() {
   const raw = localStorage.getItem(KEY);
@@ -58,7 +74,33 @@ function save() {
   catch { alert('Attenzione: non riesco a salvare i progressi. Fai un backup dalle impostazioni.'); }
 }
 let S = load();
+applyTheme();
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+
+// Minuti di pratica: contati da soli mentre fai un esercizio o una lettura, più quelli aggiunti a mano.
+let active = false;
+function addMinutes(n) { S.minutes[day()] = (S.minutes[day()] || 0) + n; }
+setInterval(() => { if (active && !document.hidden) { addMinutes(0.25); save(); } }, 15000);
+const minutesSince = d => Object.entries(S.minutes).reduce((t, [k, v]) => k >= d ? t + v : t, 0);
+
+// Obiettivo a tempo: quante ore servono, quante ne hai fatte, se sei in linea.
+const fmtDate = d => new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
+const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5);
+function goalInfo() {
+  const g = S.goal;
+  if (!g) return null;
+  const need = Math.max(1, LEVEL_ORDER.indexOf(g.level) - LEVEL_ORDER.indexOf(g.from)) * HOURS_PER_LEVEL * 60; // minuti
+  const doneMin = minutesSince(g.start);
+  const total = Math.max(1, daysBetween(g.start, g.date));
+  const passed = Math.min(total, Math.max(0, daysBetween(g.start, day())));
+  const left = Math.max(1, total - passed);
+  return {
+    need, doneMin,
+    late: Math.round((need * passed / total - doneMin) / 60), // ore di ritardo (se positivo)
+    perDay: Math.max(0, Math.ceil((need - doneMin) / left)),
+    over: day() > g.date,
+  };
+}
 
 // Punti: totali e di oggi (per l'obiettivo giornaliero).
 const todayPts = () => S.today.day === day() ? S.today.pts : 0;
@@ -67,13 +109,39 @@ function addPoints(n) {
   S.points += n; S.today.pts += n; earned += n;
 }
 
-// Serie di giorni: conta se oggi hai fatto una lezione, un ripasso o le parole.
+// Serie di giorni: conta se oggi hai fatto una lezione, un ripasso, le parole o una lettura.
+// Pausa 🧊: una volta a settimana puoi saltare un giorno senza perdere la serie.
+const freezeReady = () => !S.freezeUsed || S.freezeUsed <= day(-7);
 function studied() {
   if (S.lastDay === day()) return;
-  S.streak = S.lastDay === day(-1) ? S.streak + 1 : 1;
+  if (S.lastDay === day(-1)) S.streak++;
+  else if (S.lastDay === day(-2) && freezeReady()) { S.streak++; S.freezeUsed = day(-1); }
+  else S.streak = 1;
   S.lastDay = day();
+  S.bestStreak = Math.max(S.bestStreak, S.streak);
 }
-const streakNow = () => (S.lastDay === day() || S.lastDay === day(-1)) ? S.streak : 0;
+const streakNow = () => (S.lastDay === day() || S.lastDay === day(-1) || (S.lastDay === day(-2) && freezeReady())) ? S.streak : 0;
+
+// Medaglie: si calcolano dai progressi, non serve salvarle.
+const MEDALS = [
+  ['🔥', '3 giorni di fila', () => S.bestStreak >= 3],
+  ['🔥', '7 giorni di fila', () => S.bestStreak >= 7],
+  ['🔥', '30 giorni di fila', () => S.bestStreak >= 30],
+  ['📚', '10 parole', () => Object.keys(S.words).length >= 10],
+  ['📚', '50 parole', () => Object.keys(S.words).length >= 50],
+  ['📚', 'Tutte le parole', () => Object.keys(S.words).length >= WORD_LIST.length],
+  ['💼', 'Tutte le lezioni Lavoro', () => LESSONS.filter(l => l.context === 'Lavoro').every(l => S.done[l.id])],
+  ['✈️', 'Tutte le lezioni Viaggi', () => LESSONS.filter(l => l.context === 'Viaggi').every(l => S.done[l.id])],
+  ['🎓', 'Tutte le lezioni Imparare', () => LESSONS.filter(l => l.context === 'Imparare').every(l => S.done[l.id])],
+  ['🏆', 'Una lezione perfetta', () => Object.values(S.done).some(d => d.ok === d.total)],
+  ['📖', 'Prima lettura', () => Object.keys(S.read).length >= 1],
+  ['📖', 'Tutte le letture', () => READINGS.every(r => S.read[r.id])],
+  ['⭐', '500 punti', () => S.points >= 500],
+  ['⭐', '2000 punti', () => S.points >= 2000],
+  ['⏱️', '10 ore di pratica', () => minutesSince('0000') >= 600],
+  ['🎯', 'Obiettivo impostato', () => !!S.goal],
+];
+const medalsWon = () => MEDALS.filter(m => m[2]()).map(m => m[1]);
 
 // Ripasso: una frase sbagliata torna dopo 1 giorno; giusta torna dopo 3, poi 7, poi esce.
 const GAPS = [1, 3, 7];
@@ -183,7 +251,8 @@ function marked(target, said) {
 
 // ---------- Schermata iniziale ----------
 function home() {
-  const due = dueList().length, left = wordsLeftToday(), pts = todayPts();
+  active = false;
+  const due = dueList().length, left = wordsLeftToday(), pts = todayPts(), gi = goalInfo();
   const h = new Date().getHours();
   const hello = h < 12 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera';
   const C = 2 * Math.PI * 38; // circonferenza dell'anello
@@ -196,13 +265,22 @@ function home() {
         <span><b>${Math.min(pts, DAILY_GOAL)}</b>su ${DAILY_GOAL}</span>
       </div>
       <p>${pts >= DAILY_GOAL ? '🎯 Obiettivo di oggi raggiunto!' : '🎯 Obiettivo di oggi'}<br>
-        🔥 <b>${streakNow()}</b> giorni di fila<br>⭐ <b>${S.points}</b> punti</p>
+        🔥 <b>${streakNow()}</b> giorni di fila<br>⭐ <b>${S.points}</b> punti
+        ${freezeReady() ? '<br><span class="freeze">🧊 Pausa pronta: se salti un giorno la serie resta</span>' : ''}</p>
     </div>
     <div class="chips">
       <div class="chip"><b>${Object.keys(S.done).length}/${LESSONS.length}</b>lezioni</div>
       <div class="chip"><b>${wordsSeen}</b>parole viste</div>
       <div class="chip"><b>${Object.keys(S.review).length}</b>in ripasso</div>
     </div>
+    <button id="goal" class="card"><span class="badge" style="--c:#8b5cf6">🎯</span>
+      <span class="t">${gi
+        ? `${S.goal.level} entro il ${fmtDate(S.goal.date)}<small>${Math.floor(gi.doneMin / 60)} di ${gi.need / 60} ore · ${
+            gi.over ? 'data passata' : gi.late > 0 ? `indietro di ${gi.late} ore` : 'in linea ✅'} · ${gi.perDay} min al giorno</small>
+           <span class="mini"><i style="width:${Math.min(100, 100 * gi.doneMin / gi.need)}%"></i></span>`
+        : 'Imposta il tuo obiettivo<small>Es. B2 entro dicembre 2027</small>'}</span></button>
+    <button id="medals" class="card"><span class="badge" style="--c:#f5b100">🏅</span>
+      <span class="t">Medaglie<small>${medalsWon().length} di ${MEDALS.length}</small></span></button>
     ${due ? `<button id="rev" class="accent card"><span class="badge" style="--c:#fff">🔁</span><span class="t">Ripasso<small style="color:#fff">${due} da fare oggi</small></span></button>` : ''}
     <button id="voc" class="card"><span class="badge" style="--c:#22a35a">📚</span>
       <span class="t">Parole nuove<small>${left ? `${left} da imparare oggi` : 'Fatte per oggi ✓'}</small></span></button>` +
@@ -213,7 +291,14 @@ function home() {
         <span class="t">${esc(l.title)}<small>${d ? 'Completata · rifalla quando vuoi' : 'Da fare'}</small></span>
         ${d ? `<span class="best">✓ ${d.ok}/${d.total}</span>` : ''}</button>`;
     }).join('')).join('') +
+    '<h2>📖 Letture</h2>' + READINGS.map((r, n) =>
+      `<button class="card" data-r="${n}"><span class="badge" style="--c:#8b5cf6">${esc(r.icon)}</span>
+        <span class="t">${esc(r.title)}<small>${S.read[r.id] ? 'Letta ✓ · rileggila quando vuoi' : `Da leggere · livello ${esc(r.level)}`}</small></span></button>`).join('') +
     `<details class="settings"><summary>⚙️ Impostazioni</summary>
+      <label class="setting">Tema
+        <select id="theme">${[['dark', 'Scuro'], ['light', 'Chiaro'], ['auto', 'Automatico']].map(([v, t]) =>
+          `<option value="${v}"${v === S.theme ? ' selected' : ''}>${t}</option>`).join('')}</select>
+      </label>
       <label class="setting">Livello
         <select id="level">${Object.keys(LEVELS).map(k => `<option${k === S.level ? ' selected' : ''}>${k}</option>`).join('')}</select>
       </label>
@@ -229,8 +314,12 @@ function home() {
     document.getElementById('ring').style.strokeDashoffset = C * (1 - Math.min(1, pts / DAILY_GOAL));
   }));
   app.querySelectorAll('[data-n]').forEach(b => { b.onclick = () => lesson(LESSONS[b.dataset.n]); });
+  app.querySelectorAll('[data-r]').forEach(b => { b.onclick = () => reading(READINGS[b.dataset.r]); });
   if (due) on('rev', review);
   on('voc', vocab);
+  on('goal', goalScreen);
+  on('medals', medalsScreen);
+  document.getElementById('theme').onchange = e => { S.theme = e.target.value; save(); applyTheme(); };
   document.getElementById('level').onchange = e => { S.level = e.target.value; save(); };
   document.getElementById('sound').onchange = e => { S.sound = e.target.checked; save(); beep(true); };
   on('export', () => {
@@ -246,18 +335,108 @@ function home() {
       const s = JSON.parse(await file.files[0].text());
       if (!valid(s)) throw new Error();
       if (!confirm('Sostituire i progressi attuali con quelli del backup?')) return;
-      S = upgrade(s); save(); home();
+      S = upgrade(s); save(); applyTheme(); home();
     } catch { alert('Questo file non è un backup valido.'); }
     file.value = '';
   };
 }
 
-// ---------- Sessione: lezione, ripasso, parole o errori da rifare ----------
-let L, i, line, ok, total, mistakes, earned, barPct;
+// ---------- Obiettivo a tempo ----------
+function goalScreen() {
+  active = false;
+  const gi = goalInfo(), g = S.goal;
+  const from = g ? g.from : S.level;
+  const targets = LEVEL_ORDER.slice(LEVEL_ORDER.indexOf(from) + 1);
+  const today = Math.round(S.minutes[day()] || 0);
+  render(`<div class="top"><button id="exit" aria-label="Indietro">✕</button><h1 style="margin:0">🎯 Il tuo obiettivo</h1></div>
+    ${gi ? `<div class="hero" style="display:block;margin-top:16px"><p>
+        Da <b>${g.from}</b> a <b>${g.level}</b> entro il ${fmtDate(g.date)}<br>
+        ⏱️ <b>${Math.floor(gi.doneMin / 60)}</b> di ${gi.need / 60} ore fatte<br>
+        ${gi.over ? '📅 La data è passata: scegline una nuova qui sotto.'
+          : gi.late > 0 ? `⚠️ Sei indietro di <b>${gi.late}</b> ore` : '✅ Sei in linea'}<br>
+        Ti servono <b>${gi.perDay}</b> minuti al giorno · oggi ne hai fatti <b>${today}</b></p>
+        <span class="mini"><i style="width:${Math.min(100, 100 * gi.doneMin / gi.need)}%"></i></span></div>
+      <h2>Hai fatto inglese fuori dall'app?</h2>
+      <p class="hint">Video, articoli, riunioni, serie TV: aggiungi i minuti, contano per l'obiettivo.</p>
+      <div class="plus">${[10, 20, 30, 60].map(n => `<button data-m="${n}">+${n}</button>`).join('')}</div>` : ''}
+    <h2>${g ? 'Cambia obiettivo' : 'Scegli il tuo obiettivo'}</h2>
+    <p class="hint">Parti dal livello <b>${from}</b>${g ? '' : ' (lo cambi in Impostazioni)'}.</p>
+    <label class="setting">Voglio arrivare a
+      <select id="gl">${targets.map(l => `<option${g && l === g.level ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label class="setting">Entro il <input type="date" id="gd" min="${day(30)}" value="${g ? g.date : day(365)}"></label>
+    <p id="calc" class="target"></p>
+    <button id="gsave" class="main">Salva obiettivo</button>
+    ${g ? '<button id="gdel">🗑️ Togli l\'obiettivo</button>' : ''}
+    <p class="hint">Stima: servono circa ${HOURS_PER_LEVEL} ore di studio per salire di un livello (fonte: Cambridge English).
+      Il tempo nell'app si conta da solo mentre fai esercizi e letture.</p>`);
+  on('exit', home);
+  app.querySelectorAll('[data-m]').forEach(b => { b.onclick = () => { addMinutes(+b.dataset.m); save(); beep(true); goalScreen(); }; });
+  const gl = document.getElementById('gl'), gd = document.getElementById('gd');
+  const calc = () => {
+    const days = daysBetween(day(), gd.value), need = (LEVEL_ORDER.indexOf(gl.value) - LEVEL_ORDER.indexOf(from)) * HOURS_PER_LEVEL * 60;
+    const ok = /^\d{4}-\d\d-\d\d$/.test(gd.value) && days > 0;
+    const perDay = ok ? Math.ceil((need - (g ? minutesSince(g.start) : 0)) / days) : 0;
+    document.getElementById('calc').innerHTML = !ok ? 'Scegli una data futura.'
+      : `Ti servono circa <b>${perDay}</b> minuti al giorno.` + (perDay > 90 ? '<br><span class="hint">È molto impegnativo: valuta una data più lontana.</span>' : '');
+    document.getElementById('gsave').disabled = !ok;
+  };
+  gl.onchange = gd.oninput = gd.onchange = calc;
+  calc();
+  on('gsave', () => {
+    S.goal = { level: gl.value, from, date: gd.value, start: g ? g.start : day() };
+    save(); beep(true); goalScreen();
+  });
+  if (g) on('gdel', () => { if (confirm("Togliere l'obiettivo?")) { S.goal = null; save(); home(); } });
+}
 
-function start(session) {
+// ---------- Medaglie ----------
+function medalsScreen() {
+  const won = medalsWon();
+  render(`<div class="top"><button id="exit" aria-label="Indietro">✕</button><h1 style="margin:0">🏅 Medaglie</h1></div>
+    <p class="hint">${won.length} di ${MEDALS.length} conquistate.</p>
+    <div class="medals">${MEDALS.map(([icon, name]) =>
+      `<div class="medal${won.includes(name) ? '' : ' locked'}"><span>${icon}</span>${esc(name)}</div>`).join('')}</div>`);
+  on('exit', home);
+}
+
+// ---------- Sessione: lezione, ripasso, parole, letture o errori da rifare ----------
+let L, i, line, ok, total, mistakes, earned, barPct, medalsBefore;
+
+function begin(session) {
   L = session; i = 0; line = 0; ok = 0; total = 0; mistakes = []; earned = 0; barPct = 0;
-  show();
+  medalsBefore = medalsWon();
+  active = true;
+}
+function start(session) { begin(session); show(); }
+
+// Lettura: tocchi una frase per sentirla e vedere la traduzione, poi due domande.
+function reading(r) {
+  begin({ reading: true, title: r.title, items: [] });
+  render(`<div class="top"><button id="exit" aria-label="Esci">✕</button><h1 style="margin:0">${esc(r.icon)} ${esc(r.title)}</h1></div>
+    <p class="hint">Tocca una frase per sentirla e vedere la traduzione.</p>${playRow}
+    ${r.text.map(([en, it], n) => `<details class="sent" data-s="${n}"><summary>${esc(en)}</summary>${esc(it)}</details>`).join('')}
+    <h2>Hai capito?</h2>
+    ${r.questions.map((q, n) => `<p class="q">${esc(q.q)}</p>` +
+      q.options.map((o, k) => `<button class="opt" data-q="${n}" data-k="${k}">${esc(o)}</button>`).join('')).join('')}
+    <button id="rdone" class="main">Ho finito</button>`);
+  on('exit', home);
+  wirePlay(r.text.map(t => t[0]).join(' '));
+  app.querySelectorAll('.sent').forEach(d => { d.ontoggle = () => { if (d.open) speak(r.text[d.dataset.s][0]); }; });
+  app.querySelectorAll('[data-q]').forEach(b => {
+    b.onclick = () => {
+      const q = r.questions[b.dataset.q], good = +b.dataset.k === q.answer;
+      beep(good);
+      total++;
+      if (good) { ok++; addPoints(10); }
+      app.querySelectorAll(`[data-q="${b.dataset.q}"]`).forEach(x => {
+        x.disabled = true;
+        if (+x.dataset.k === q.answer) x.classList.add('right');
+      });
+      if (!good) b.classList.add('wrong');
+      save();
+    };
+  });
+  on('rdone', () => { S.read[r.id] = day(); addPoints(20); finish(); });
 }
 
 // Lezione: alla fine due frasi già viste da tradurre tu (come Pimsleur).
@@ -472,8 +651,10 @@ function finish() {
     const best = S.done[L.id];
     if (!best || ok > best.ok) S.done[L.id] = { ok, total };
   }
+  active = false;
   save();
-  const perfect = !mistakes.length;
+  const perfect = ok === total;
+  const newMedals = MEDALS.filter(m => m[2]() && !medalsBefore.includes(m[1]));
   render(`<div class="done">
     <div class="trophy">${perfect ? '🏆' : '🎉'}</div>
     <h1>${esc(L.title)}: fatto!</h1>
@@ -482,14 +663,15 @@ function finish() {
       <div class="chip"><b>+${earned}</b>punti</div>
       <div class="chip"><b>🔥 ${streakNow()}</b>giorni</div>
     </div>` +
-    (perfect ? '<p class="yes">Nessun errore, perfetto!</p>'
-      : '<p class="tag">Da ripassare</p>' + mistakes.map(phrase).join('') +
-        (L.retry ? '' : '<button id="retry" class="accent">🔁 Rifai subito gli errori</button>')) +
+    newMedals.map(([icon, name]) => `<p class="yes">🏅 Nuova medaglia: ${icon} ${esc(name)}</p>`).join('') +
+    (perfect ? '<p class="yes">Nessun errore, perfetto!</p>' : '') +
+    (mistakes.length ? '<p class="tag">Da ripassare</p>' + mistakes.map(phrase).join('') +
+      (L.retry ? '' : '<button id="retry" class="accent">🔁 Rifai subito gli errori</button>') : '') +
     '<button id="home" class="main">Torna all\'inizio</button></div>');
-  if (perfect || ok / total >= 0.7) confetti();
+  if (perfect || ok / total >= 0.7 || newMedals.length) confetti();
   beep(true);
   on('home', home);
-  if (!perfect && !L.retry) on('retry', () => start({ retry: true, title: 'Errori',
+  if (mistakes.length && !L.retry) on('retry', () => start({ retry: true, title: 'Errori',
     items: mistakes.map(m => ({ type: 'translate', en: m.en, it: m.it })) }));
 }
 
