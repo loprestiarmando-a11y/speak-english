@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Speak English</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Speak English">
+<meta name="theme-color" content="#2f7d32">
+<style>
+  body { margin: 0; font-family: -apple-system, system-ui, sans-serif; font-size: 18px; background: #f6f7fb; color: #1d1d1f; }
+  main { max-width: 480px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 16px 40px; }
+  h1 { font-size: 26px; }
+  h2 { font-size: 19px; margin: 24px 0 4px; }
+  .stats { font-size: 19px; font-weight: 600; }
+  .best { float: right; color: #2f7d32; font-size: 16px; }
+  .level { display: flex; justify-content: space-between; align-items: center; }
+  select { font-size: 18px; padding: 6px 10px; border-radius: 10px; }
+  .word summary { font-size: 28px; font-weight: 600; }
+  button { display: block; width: 100%; margin: 10px 0; padding: 14px; font-size: 18px; border: 2px solid #d0d4e0; border-radius: 14px; background: #fff; color: inherit; cursor: pointer; text-align: left; }
+  button.main { background: #2f7d32; border-color: #2f7d32; color: #fff; text-align: center; font-weight: 600; }
+  button:disabled { cursor: default; }
+  .card small { color: #666; }
+  .top { display: flex; align-items: center; gap: 10px; }
+  .top button { width: auto; margin: 0; padding: 6px 12px; font-size: 16px; }
+  .bar { flex: 1; height: 12px; background: #e1e4ec; border-radius: 6px; overflow: hidden; }
+  .bar div { height: 100%; background: #58a65c; }
+  .tag { color: #555; font-weight: 600; }
+  .phrase { margin: 12px 0; padding: 14px; background: #fff; border-radius: 14px; color: #555; }
+  .phrase summary { font-size: 21px; color: #1d1d1f; cursor: pointer; list-style: none; }
+  .phrase summary::-webkit-details-marker { display: none; }
+  .phrase summary::after { content: " 🇮🇹"; font-size: 14px; opacity: .5; }
+  .msg b { font-size: 14px; color: #555; }
+  .msg.me .phrase { background: #e6f4e7; }
+  .hint { color: #555; }
+  .yes { color: #2f7d32; font-weight: 600; }
+  .no { color: #c62828; font-weight: 600; }
+  .opt.right { border-color: #2f7d32; background: #e6f4e7; }
+  .opt.wrong { border-color: #c62828; background: #fdeaea; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script src="lessons.js"></script>
+<script src="words.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+# Piano: app per parlare inglese (versione 1)
+
+## Decisioni prese
+
+- **Tipo di app**: web app installabile su iPhone (PWA), funziona anche offline.
+- **Livello**: lo scegli tu a mano (A2 / B1 / B2) e puoi cambiarlo quando vuoi. Niente test iniziale per ora.
+- **Riconoscimento vocale**: quando Safari lo permette, l'app trascrive quello che dici e lo confronta con la frase. Dove non funziona (o sei offline), riascolti e ti dai un voto da solo: "detta bene" / "da rifare".
+- **Voce delle frasi**: la voce inglese già presente nell'iPhone. È gratis e funziona offline.
+- **AI**: niente AI nella versione 1, solo dialoghi preparati. Più avanti potremo aggiungere un'AI facoltativa (a pagamento, te lo dirò prima).
+- **Progressi**: salvati solo sul telefono, nella memoria del browser, con un pulsante per esportare e importare un file di backup.
+- **Contenuti**: li scrive Claude in un unico file del progetto, tu li rileggi. Testo in inglese, traduzione in italiano nascosta: la vedi toccando la frase.
+- **Pubblicazione**: GitHub Pages, gratis, con un account GitHub creato da te.
+
+## Cosa c'è nella versione 1
+
+- **9 lezioni** da 5-10 minuti:
+  - **Lavoro** (telecomunicazioni ferroviarie): riunione, email e telefonata con un fornitore, segnalazione di un guasto.
+  - **Viaggi**: aeroporto, hotel e ristorante (con indicazioni ed emergenze).
+  - **Imparare**: capire un video o un articolo di tecnologia e AI, parlare di sport e di domotica.
+- **3 tipi di esercizio**:
+  - ascolta e ripeti;
+  - dialogo a turni (dici tu la tua battuta);
+  - ascolta e scegli il significato.
+- **Vocaboli nuovi**, una sezione separata dalle lezioni:
+  - 90 parole (30 per contesto), ognuna con una frase d'esempio utile;
+  - a schede: ascolti la parola, la ripeti, tocchi per vedere il significato e dici se la sapevi;
+  - 10 parole nuove al giorno; quelle che non sai entrano nel ripasso insieme alle frasi.
+- **Punti** per ogni esercizio fatto.
+- **Serie di giorni**: continua se fai almeno una lezione o un ripasso al giorno.
+- **Ripasso**: le frasi sbagliate tornano dopo 1, 3 e 7 giorni ed escono dopo 3 risposte giuste di fila.
+
+## Rimandato a dopo
+
+Test iniziale, livelli e medaglie, conversazioni libere con AI, salvataggio in cloud, audio registrato.
+
+## Come la costruiamo (Fase 2, con /ponytail)
+
+1. Una lezione completa che funziona nel browser del computer.
+2. Punti, serie di giorni e salvataggio.
+3. Ripasso delle frasi sbagliate.
+4. Le altre 8 lezioni.
+5. Sezione vocaboli con le 90 parole.
+6. Funzionamento offline e installazione (PWA).
+7. Pubblicazione su GitHub Pages e installazione sull'iPhone.
