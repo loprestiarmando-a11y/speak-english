@@ -54,6 +54,8 @@ function upgrade(s) {
   if (!Array.isArray(s.tests) || !s.tests.every(t => isObj(t) && LEVEL_ORDER.includes(t.level) && typeof t.date === 'string' &&
     typeof t.theta === 'number' && typeof t.sd === 'number' && isObj(t.skills) && Object.values(t.skills).every(v => typeof v === 'number'))) s.tests = [];
   if (!isObj(s.seenItems)) s.seenItems = {};
+  const str = v => typeof v === 'string';
+  if (!Array.isArray(s.myWords) || !s.myWords.every(w => isObj(w) && str(w.en) && str(w.it) && str(w.ex) && str(w.exIt) && str(w.emoji))) s.myWords = [];
   if (!(isObj(s.efset) && Number.isInteger(s.efset.score) && typeof s.efset.date === 'string')) s.efset = null;
   const g = s.goal, dateOk = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);
   if (!(isObj(g) && LEVEL_ORDER.includes(g.level) && LEVEL_ORDER.includes(g.from) && dateOk(g.date) && dateOk(g.start))) s.goal = null;
@@ -162,21 +164,31 @@ function reviewAnswer(p, good) {
 }
 const dueList = () => Object.values(S.review).filter(r => r.due <= day());
 
-// ---------- Parole: le liste dei tre contesti, alternate ----------
-const WORD_LIST = [];
-for (let k = 0; k < Math.max(...Object.values(WORDS).map(a => a.length)); k++) {
-  for (const c in WORDS) {
-    const w = WORDS[c][k];
-    if (w) WORD_LIST.push({ type: 'word', c, emoji: w[0], en: w[1], it: w[2], ex: w[3], exIt: w[4] });
+// ---------- Parole: prima le tue, poi quelle dei tre contesti alternate ----------
+const MINE = 'Le mie parole';
+const WORD_LIST = [], WORD_BY_EN = {};
+function buildWords() {
+  WORD_LIST.length = 0;
+  for (const k in WORD_BY_EN) delete WORD_BY_EN[k];
+  for (const w of S.myWords) WORD_LIST.push({ type: 'word', c: MINE, ...w });
+  for (let k = 0; k < Math.max(...Object.values(WORDS).map(a => a.length)); k++) {
+    for (const c in WORDS) {
+      const w = WORDS[c][k];
+      if (w && !WORD_LIST.some(x => x.en === w[1])) WORD_LIST.push({ type: 'word', c, emoji: w[0], en: w[1], it: w[2], ex: w[3], exIt: w[4] });
+    }
   }
+  for (const w of WORD_LIST) WORD_BY_EN[w.en] = w;
 }
-const WORD_BY_EN = Object.fromEntries(WORD_LIST.map(w => [w.en, w]));
+buildWords();
+const hasGap = w => /\[.+?\]/.test(w.ex); // le tue parole possono non avere la frase d'esempio
 const WORDS_PER_DAY = 10;
 const wordsLeftToday = () => Math.max(0, WORDS_PER_DAY - Object.values(S.words).filter(d => d === day()).length);
 
 // Esercizio "Completa la frase" fatto con la frase d'esempio di una parola.
 function wordCloze(w) {
-  const others = shuffle(WORD_LIST.filter(x => x.c === w.c && x !== w)).slice(0, 3).map(x => gapWord(x.ex));
+  let pool = WORD_LIST.filter(x => x.c === w.c && x !== w && hasGap(x));
+  if (pool.length < 3) pool = WORD_LIST.filter(x => x !== w && hasGap(x));
+  const others = shuffle(pool).slice(0, 3).map(x => gapWord(x.ex));
   return { type: 'cloze', en: w.ex, it: w.exIt, wrong: others, rec: { en: w.en, it: w.it } };
 }
 
@@ -271,8 +283,10 @@ function checkTyped(typed, answers) { // 'ok', 'typo' o 'no'
 }
 
 // ---------- Schermata iniziale ----------
+let car = null; // ascolto in auto in corso
 function home() {
   active = false;
+  if (car) { car = null; speechSynthesis.cancel(); }
   const due = dueList().length, left = wordsLeftToday(), pts = todayPts(), gi = goalInfo();
   const h = new Date().getHours();
   const hello = h < 12 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera';
@@ -307,8 +321,10 @@ function home() {
     ${due ? `<button id="rev" class="accent card"><span class="badge" style="--c:#fff">🔁</span><span class="t">Ripasso<small style="color:#fff">${due} da fare oggi</small></span></button>` : ''}
     <button id="voc" class="card"><span class="badge" style="--c:#22a35a">📚</span>
       <span class="t">Parole nuove<small>${left ? `${left} da imparare oggi` : 'Fatte per oggi ✓'}</small></span></button>
-    <button id="wri" class="card"><span class="badge" style="--c:#22a35a">✍️</span>
-      <span class="t">Scrittura<small>Scrivi tu le parole imparate di recente</small></span></button>` +
+    <button id="mine" class="card"><span class="badge" style="--c:#f5b100">⭐</span>
+      <span class="t">Le mie parole<small>${S.myWords.length ? `${S.myWords.length} aggiunte da te` : 'Aggiungi le parole che ti servono'}</small></span></button>
+    <button id="train" class="card"><span class="badge" style="--c:#e5484d">🏋️</span>
+      <span class="t">Allenamento<small>Scrittura, dettato, riordina, rispondi a voce, ascolto in auto</small></span></button>` +
     Object.entries(CONTEXTS).map(([c, ctx]) => `<h2>${ctx.icon} ${c}</h2>` + LESSONS.map((l, n) => {
       if (l.context !== c) return '';
       const d = S.done[l.id];
@@ -342,7 +358,8 @@ function home() {
   app.querySelectorAll('[data-r]').forEach(b => { b.onclick = () => reading(READINGS[b.dataset.r]); });
   if (due) on('rev', review);
   on('voc', vocab);
-  on('wri', writing);
+  on('mine', () => myWordsScreen());
+  on('train', () => training());
   on('goal', goalScreen);
   on('medals', medalsScreen);
   on('test', testIntro);
@@ -362,7 +379,7 @@ function home() {
       const s = JSON.parse(await file.files[0].text());
       if (!valid(s)) throw new Error();
       if (!confirm('Sostituire i progressi attuali con quelli del backup?')) return;
-      S = upgrade(s); save(); applyTheme(); home();
+      S = upgrade(s); save(); applyTheme(); buildWords(); home();
     } catch { alert('Questo file non è un backup valido.'); }
     file.value = '';
   };
@@ -477,7 +494,7 @@ function review() {
   start({ review: true, title: 'Ripasso', items: shuffle(dueList()).slice(0, 20).map(r => {
     const w = WORD_BY_EN[r.en];
     if (!w) return { type: 'translate', en: r.en, it: r.it };
-    const k = Math.floor(Math.random() * 3);
+    const k = hasGap(w) ? Math.floor(Math.random() * 3) : 2;
     return k === 0 ? wordCloze(w) : { type: 'write', mode: k === 1 ? 'gap' : 'word', w };
   }) });
 }
@@ -492,7 +509,7 @@ function writing() {
     on('voc', vocab);
     return on('home', home);
   }
-  start({ title: 'Scrittura', items: shuffle(seen.slice(0, 20)).slice(0, 10).map((w, k) => ({ type: 'write', mode: k % 2 ? 'word' : 'gap', w })) });
+  start({ title: 'Scrittura', items: shuffle(seen.slice(0, 20)).slice(0, 10).map((w, k) => ({ type: 'write', mode: k % 2 || !hasGap(w) ? 'word' : 'gap', w })) });
 }
 
 function vocab() {
@@ -509,7 +526,7 @@ function vocab() {
 function record(good, p) {
   total++;
   if (good) { ok++; addPoints(10); } else if (!mistakes.some(m => m.en === p.en)) mistakes.push(p);
-  if (L.retry) { save(); return; } // rifare gli errori non cambia il ripasso
+  if (L.retry || L.free) { save(); return; } // rifare gli errori e le risposte libere non cambiano il ripasso
   if (L.review) reviewAnswer(p, good);
   else if (!good) addReview(p);
   save();
@@ -523,7 +540,7 @@ function show(animate = true) {
   const pct = 100 * i / L.items.length;
   const top = `<div class="top"><button id="exit" aria-label="Esci">✕</button>
     <div class="bar"><div id="bar" style="width:${barPct}%"></div></div></div>`;
-  ({ repeat, translate, choose, cloze, dialog, word, write })[it.type](it, top, animate);
+  ({ repeat, translate, choose, cloze, dialog, word, write, dictation, order, openQ })[it.type](it, top, animate);
   on('exit', home);
   // La barra avanza con un'animazione.
   requestAnimationFrame(() => requestAnimationFrame(() => { document.getElementById('bar').style.width = pct + '%'; }));
@@ -671,7 +688,7 @@ function dialog(it, top, animate) {
 
 // Scrivi tu: la parola che manca nella frase (gap) o la traduzione inglese di una parola italiana (word).
 function write(it, top) {
-  const w = it.w, gap = it.mode === 'gap', full = plain(w.ex);
+  const w = it.w, gap = it.mode === 'gap', full = plain(w.ex) || w.en;
   const answer = gap ? gapWord(w.ex) : w.en;
   const answers = gap ? [answer] : [w.en, w.en.replace(/^to /, '')];
   let hints = 0;
@@ -695,9 +712,10 @@ function write(it, top) {
     input.classList.add(good ? 'ok' : 'ko');
     document.getElementById('after').innerHTML =
       `<p class="${good ? 'yes' : 'no'}">${res === 'ok' ? '👍 Giusto!' : res === 'typo' ? `👍 Quasi! Si scrive <b>${esc(answer)}</b>` : `Era <b>${esc(answer)}</b>`}</p>
-       ${phrase({ en: full, it: w.exIt })}${playRow}<button id="go" class="main">Avanti</button>`;
-    wirePlay(gap ? full : `${w.en}. ${full}`);
-    speak(gap ? full : `${w.en}. ${full}`);
+       ${phrase({ en: full, it: w.exIt || w.it })}${playRow}<button id="go" class="main">Avanti</button>`;
+    const say = gap || full === w.en ? full : `${w.en}. ${full}`;
+    wirePlay(say);
+    speak(say);
     on('go', () => { record(good, { en: w.en, it: w.it }); advance(); });
   };
   on('check', check);
@@ -706,18 +724,17 @@ function write(it, top) {
 
 // Scheda della parola: tocchi e si gira.
 function word(it, top) {
-  const ex = plain(it.ex);
+  const ex = plain(it.ex), say = ex ? `${it.en}. ${ex}` : it.en;
   render(top + `<p class="tag">✨ Parola nuova · ${esc(it.c)}</p>
     <button id="card" class="flip" aria-label="Gira la scheda"><div class="inner">
       <div class="face"><span class="emoji">${esc(it.emoji)}</span><span class="big">${esc(it.en)}</span><small>Tocca per girare la scheda</small></div>
-      <div class="face back"><b>${esc(it.it)}</b><p>${esc(ex)}</p><small>${esc(it.exIt)}</small></div>
+      <div class="face back"><b>${esc(it.it)}</b>${ex ? `<p>${esc(ex)}</p><small>${esc(it.exIt)}</small>` : ''}</div>
     </div></button>${playRow}
     <p class="hint">Ripeti la parola ad alta voce. La sapevi?</p>
     <div class="row"><button id="bad">❌ Non la so</button><button id="good" class="main">✅ La so</button></div>`);
   on('card', () => document.getElementById('card').classList.toggle('on'));
-  on('play', () => speak(`${it.en}. ${ex}`));
-  on('slow', () => speak(`${it.en}. ${ex}`, true));
-  speak(`${it.en}. ${ex}`);
+  wirePlay(say);
+  speak(say);
   const done = g => { S.words[it.en] = day(); record(g, it); advance(); };
   on('good', () => done(true));
   on('bad', () => done(false));
@@ -745,12 +762,12 @@ function finish() {
     newMedals.map(([icon, name]) => `<p class="yes">🏅 Nuova medaglia: ${icon} ${esc(name)}</p>`).join('') +
     (perfect ? '<p class="yes">Nessun errore, perfetto!</p>' : '') +
     (mistakes.length ? '<p class="tag">Da ripassare</p>' + mistakes.map(phrase).join('') +
-      (L.retry ? '' : '<button id="retry" class="accent">🔁 Rifai subito gli errori</button>') : '') +
+      (L.retry || L.free ? '' : '<button id="retry" class="accent">🔁 Rifai subito gli errori</button>') : '') +
     '<button id="home" class="main">Torna all\'inizio</button></div>');
   if (perfect || ok / total >= 0.7 || newMedals.length) confetti();
   beep(true);
   on('home', home);
-  if (mistakes.length && !L.retry) on('retry', () => start({ retry: true, title: 'Errori',
+  if (mistakes.length && !L.retry && !L.free) on('retry', () => start({ retry: true, title: 'Errori',
     items: mistakes.map(m => ({ type: 'translate', en: m.en, it: m.it })) }));
 }
 

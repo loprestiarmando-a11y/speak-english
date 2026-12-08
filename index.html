@@ -157,6 +157,12 @@
   a { color: #5bd08a; }
   .answer { display: block; width: 100%; font: inherit; font-size: 22px; padding: 14px 16px; margin: 12px 0; border-radius: 16px;
     border: 2px solid var(--line); background: var(--card); color: inherit; outline: none; transition: border-color .2s; }
+  textarea.answer { resize: vertical; font-size: 18px; }
+  .field { display: block; margin: 10px 0 0; font-weight: 600; }
+  .field .answer { margin: 6px 0 0; font-size: 18px; }
+  .slot { min-height: 64px; padding: 8px; border: 2px dashed var(--line); border-radius: 16px; align-items: center; }
+  .slot.ok { border-color: var(--green); } .slot.ko { border-color: var(--red); }
+  .card .del { width: auto; flex: none; margin: 0; padding: 8px 12px; }
   .answer:focus { border-color: var(--green); }
   .answer.ok { border-color: var(--green); background: var(--soft-green); }
   .answer.ko { border-color: var(--red); background: var(--soft-red); animation: shake .4s; }
@@ -179,5 +185,6 @@
 <script src="testbank.js"></script>
 <script src="test.js"></script>
 <script src="app.js"></script>
+<script src="practice.js"></script>
 </body>
 </html>

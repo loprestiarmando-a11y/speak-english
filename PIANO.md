@@ -66,6 +66,13 @@
 - Controllo: l'utente fa una volta EF SET e scrive il punteggio; l'app confronta. Se non coincide, ritarare le domande.
 - Dati salvati in più: `tests`, `seenItems`, `efset`.
 
+## Allenamento e contenuti nuovi (dicembre 2026)
+
+- Contenuti: 16 lezioni (7 nuove: presentazioni, trattative, sicurezza in cantiere, treni e auto, reclami, corsi online, fitness) e 150 parole (50 per contesto).
+- Scrittura: completi la frase scrivendo la parola che manca, o scrivi in inglese la parola italiana. Un errore di battitura è perdonato.
+- ⭐ Le mie parole: aggiungi parole tue (inglese, italiano, frase ed emoji facoltative). Entrano prima delle altre nelle parole nuove, nel ripasso e nella scrittura. Dato salvato in più: `myWords`.
+- 🏋️ Allenamento (file `practice.js`): scrittura, 🎧 dettato, 🧩 riordina la frase, 🗣️ rispondi a voce (18 domande aperte, controllo delle idee chiave, non cambiano il ripasso), 🚗 ascolto in auto (inglese → italiano → inglese, a mani libere, schermo acceso).
+
 ## Rimandato a dopo
 
 Test iniziale, livelli e medaglie, conversazioni libere con AI, salvataggio in cloud, audio registrato, foto per le parole astratte al posto delle emoji, traduzione scritta.
