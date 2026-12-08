@@ -51,6 +51,10 @@ function upgrade(s) {
   if (s.freezeUsed !== null && typeof s.freezeUsed !== 'string') s.freezeUsed = null;
   if (typeof s.bestStreak !== 'number') s.bestStreak = s.streak;
   if (!isObj(s.read)) s.read = {};
+  if (!Array.isArray(s.tests) || !s.tests.every(t => isObj(t) && LEVEL_ORDER.includes(t.level) && typeof t.date === 'string' &&
+    typeof t.theta === 'number' && typeof t.sd === 'number' && isObj(t.skills) && Object.values(t.skills).every(v => typeof v === 'number'))) s.tests = [];
+  if (!isObj(s.seenItems)) s.seenItems = {};
+  if (!(isObj(s.efset) && Number.isInteger(s.efset.score) && typeof s.efset.date === 'string')) s.efset = null;
   const g = s.goal, dateOk = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);
   if (!(isObj(g) && LEVEL_ORDER.includes(g.level) && LEVEL_ORDER.includes(g.from) && dateOk(g.date) && dateOk(g.start))) s.goal = null;
   return s;
@@ -140,6 +144,8 @@ const MEDALS = [
   ['⭐', '2000 punti', () => S.points >= 2000],
   ['⏱️', '10 ore di pratica', () => minutesSince('0000') >= 600],
   ['🎯', 'Obiettivo impostato', () => !!S.goal],
+  ['📝', 'Primo test di livello', () => S.tests.length >= 1],
+  ['📈', 'Livello migliorato', () => S.tests.some((t, k) => k && t.theta - S.tests[k - 1].theta > 0.3)],
 ];
 const medalsWon = () => MEDALS.filter(m => m[2]()).map(m => m[1]);
 
@@ -279,6 +285,8 @@ function home() {
             gi.over ? 'data passata' : gi.late > 0 ? `indietro di ${gi.late} ore` : 'in linea ✅'} · ${gi.perDay} min al giorno</small>
            <span class="mini"><i style="width:${Math.min(100, 100 * gi.doneMin / gi.need)}%"></i></span>`
         : 'Imposta il tuo obiettivo<small>Es. B2 entro dicembre 2027</small>'}</span></button>
+    <button id="test" class="card"><span class="badge" style="--c:#3b6ef5">📝</span>
+      <span class="t">Test di livello<small>${lastTest() ? `Ultimo: ${esc(tLabel(lastTest()))} · ${fmtDate(lastTest().date)}` : 'Scopri il tuo livello vero (circa 40 minuti)'}</small></span></button>
     <button id="medals" class="card"><span class="badge" style="--c:#f5b100">🏅</span>
       <span class="t">Medaglie<small>${medalsWon().length} di ${MEDALS.length}</small></span></button>
     ${due ? `<button id="rev" class="accent card"><span class="badge" style="--c:#fff">🔁</span><span class="t">Ripasso<small style="color:#fff">${due} da fare oggi</small></span></button>` : ''}
@@ -319,6 +327,7 @@ function home() {
   on('voc', vocab);
   on('goal', goalScreen);
   on('medals', medalsScreen);
+  on('test', testIntro);
   document.getElementById('theme').onchange = e => { S.theme = e.target.value; save(); applyTheme(); };
   document.getElementById('level').onchange = e => { S.level = e.target.value; save(); };
   document.getElementById('sound').onchange = e => { S.sound = e.target.checked; save(); beep(true); };
@@ -345,7 +354,7 @@ function home() {
 function goalScreen() {
   active = false;
   const gi = goalInfo(), g = S.goal;
-  const from = g ? g.from : S.level;
+  const from = g ? g.from : lastTest() ? lastTest().level : S.level;
   const targets = LEVEL_ORDER.slice(LEVEL_ORDER.indexOf(from) + 1);
   const today = Math.round(S.minutes[day()] || 0);
   render(`<div class="top"><button id="exit" aria-label="Indietro">✕</button><h1 style="margin:0">🎯 Il tuo obiettivo</h1></div>
@@ -360,7 +369,7 @@ function goalScreen() {
       <p class="hint">Video, articoli, riunioni, serie TV: aggiungi i minuti, contano per l'obiettivo.</p>
       <div class="plus">${[10, 20, 30, 60].map(n => `<button data-m="${n}">+${n}</button>`).join('')}</div>` : ''}
     <h2>${g ? 'Cambia obiettivo' : 'Scegli il tuo obiettivo'}</h2>
-    <p class="hint">Parti dal livello <b>${from}</b>${g ? '' : ' (lo cambi in Impostazioni)'}.</p>
+    <p class="hint">Parti dal livello <b>${from}</b>${g ? '' : lastTest() ? ' (dal tuo ultimo test di livello)' : ' (fai il test di livello per saperlo con precisione)'}.</p>
     <label class="setting">Voglio arrivare a
       <select id="gl">${targets.map(l => `<option${g && l === g.level ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="setting">Entro il <input type="date" id="gd" min="${day(30)}" value="${g ? g.date : day(365)}"></label>

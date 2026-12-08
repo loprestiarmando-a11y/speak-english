@@ -55,7 +55,16 @@
 - Niente promemoria/notifiche (scelta dell'utente).
 - Dati salvati in più: `theme`, `goal`, `minutes`, `freezeUsed`, `bestStreak`, `read`.
 
-## Prossimo: test di livello serio (da progettare)
+## Test di livello (dicembre 2026)
+
+- 45 domande che si adattano (15 ascolto, 15 lettura, 15 lessico), livelli A1–C1, circa 40 minuti.
+- Calcolo: modello statistico di Rasch con probabilità di indovinare; stima e precisione dopo ogni risposta.
+  In simulazione indovina il livello nel 90-97% dei casi (errore medio 0,2 livelli), se le domande sono tarate bene.
+- Parlato facoltativo: 5 frasi da leggere, voto indicativo che non cambia il livello. Niente scrittura.
+- Banca: 150 domande + 10 di parlato in `testbank.js`. Da arrivare a ~400 a blocchi. Nei test successivi preferisce domande mai viste.
+- Ogni 28 giorni. Il risultato regola voce e microfono e diventa il livello di partenza dell'obiettivo.
+- Controllo: l'utente fa una volta EF SET e scrive il punteggio; l'app confronta. Se non coincide, ritarare le domande.
+- Dati salvati in più: `tests`, `seenItems`, `efset`.
 
 ## Rimandato a dopo
 
